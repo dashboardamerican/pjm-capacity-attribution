@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sources & Methodology | PJM Capacity Price Attribution</title>
+    <style>
+        :root {
+            --bg-dark: #0d1117;
+            --bg-card: #161b22;
+            --border: #30363d;
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --accent-blue: #58a6ff;
+            --accent-green: #3fb950;
+            --accent-red: #f85149;
+            --accent-purple: #a371f7;
+            --accent-orange: #db6d28;
+            --color-datacenter: #58a6ff;
+            --color-coal: #6e7681;
+            --color-queue: #a371f7;
+            --color-derates: #db6d28;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            line-height: 1.7;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Back button */
+        .back-nav {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+        }
+
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.25rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-primary);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .back-btn:hover {
+            background: var(--bg-dark);
+            border-color: var(--accent-purple);
+            color: var(--accent-purple);
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            padding: 4rem 0 3rem;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 3rem;
+        }
+
+        header h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        header p {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: 4rem;
+        }
+
+        h2 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 2px solid var(--border);
+        }
+
+        h3 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin: 2rem 0 1rem;
+            color: var(--text-primary);
+        }
+
+        h4 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin: 1.5rem 0 0.75rem;
+            color: var(--accent-purple);
+        }
+
+        p {
+            margin-bottom: 1rem;
+            color: var(--text-secondary);
+        }
+
+        p strong {
+            color: var(--text-primary);
+        }
+
+        /* Links */
+        a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        /* Data cards */
+        .data-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+        }
+
+        .data-card h4 {
+            margin-top: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .data-card .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5rem 0;
+            font-size: 0.95rem;
+        }
+
+        th, td {
+            padding: 0.75rem 1rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        td {
+            color: var(--text-secondary);
+        }
+
+        /* Code/formula blocks */
+        .formula {
+            background: linear-gradient(135deg, rgba(63, 185, 80, 0.08), rgba(63, 185, 80, 0.03));
+            border: 1px solid rgba(63, 185, 80, 0.2);
+            border-radius: 12px;
+            padding: 1.5rem 2rem;
+            margin: 1.5rem 0;
+            text-align: center;
+            overflow-x: auto;
+        }
+
+        .formula-main {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: 0.02em;
+            margin-bottom: 0.5rem;
+        }
+
+        .formula-main .var {
+            color: var(--accent-green);
+            font-style: italic;
+        }
+
+        .formula-main .op {
+            color: var(--text-secondary);
+            margin: 0 0.3em;
+        }
+
+        .formula-main .fn {
+            color: var(--accent-purple);
+        }
+
+        .formula-sub {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-top: 0.75rem;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+        }
+
+        .formula-result {
+            display: inline-block;
+            background: rgba(63, 185, 80, 0.15);
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            margin-top: 1rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--accent-green);
+        }
+
+        /* Callout boxes */
+        .callout {
+            padding: 1.25rem 1.5rem;
+            border-radius: 8px;
+            margin: 1.5rem 0;
+        }
+
+        .callout-info {
+            background: rgba(88, 166, 255, 0.1);
+            border-left: 4px solid var(--accent-blue);
+        }
+
+        .callout-warning {
+            background: rgba(210, 153, 34, 0.1);
+            border-left: 4px solid #d29922;
+        }
+
+        .callout-purple {
+            background: rgba(163, 113, 247, 0.1);
+            border-left: 4px solid var(--accent-purple);
+        }
+
+        .callout p:last-child {
+            margin-bottom: 0;
+        }
+
+        /* Lists */
+        ul, ol {
+            margin: 1rem 0 1rem 1.5rem;
+            color: var(--text-secondary);
+        }
+
+        li {
+            margin-bottom: 0.5rem;
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 3rem 0;
+            border-top: 1px solid var(--border);
+            margin-top: 4rem;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <nav class="back-nav">
+        <a href="index.html" class="back-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            Back to Analysis
+        </a>
+    </nav>
+
+    <div class="container">
+        <header>
+            <h1>Sources & Methodology</h1>
+            <p>A detailed explanation of data sources, calculations, and the analytical framework behind the PJM capacity price attribution analysis.</p>
+        </header>
+
+        <!-- Why This Analysis -->
+        <section id="framing">
+            <h2>Why This Analysis Exists</h2>
+
+            <p>In July 2024, PJM's capacity auction for the 2025/26 delivery year cleared at <strong>$269.92/MW-day</strong>—a 833% increase from the prior year. The 2026/27 auction hit the price cap at <strong>$329.17/MW-day</strong>, a 1,038% increase from 2024/25's $28.92.</p>
+
+            <p>The Independent Market Monitor (IMM) published analysis attributing this price spike to various factors, with data center load growth receiving significant attention. However, the <strong>methodology used to attribute causation has a fundamental flaw</strong>: the order in which factors are analyzed determines who gets blamed.</p>
+
+            <div class="callout callout-purple">
+                <p><strong>The Core Problem:</strong> Sequential counterfactual analysis (removing one factor at a time) gives 100% of the blame to whichever factor is analyzed first. This is because PJM's capacity market uses a Variable Resource Requirement (VRR) demand curve with a price cap—once you're at the cap, removing <em>any</em> factor drops the price dramatically.</p>
+            </div>
+
+            <p>This analysis presents an alternative framing: <strong>magnitude-weighted attribution</strong>, which allocates responsibility proportional to each factor's contribution to the supply-demand imbalance, regardless of order.</p>
+        </section>
+
+        <!-- The Four Factors -->
+        <section id="factors">
+            <h2>The Four Factors</h2>
+
+            <p>We identified four primary factors that tightened PJM's supply-demand balance between 2020 and 2026. All are measured as changes from a 2020 baseline.</p>
+
+            <!-- Queue Delays -->
+            <div class="data-card">
+                <h4><span class="dot" style="background: var(--color-queue);"></span> Queue Delays: -21,323 MW UCAP</h4>
+
+                <p><strong>What it measures:</strong> The gap between generation capacity that was expected to come online by 2026 (based on queue position and timelines) versus what actually achieved commercial operation.</p>
+
+                <p><strong>Source:</strong> <a href="https://www.pjm.com/planning/service-requests" target="_blank">PJM Interconnection Queue</a></p>
+
+                <p><strong>Calculation methodology:</strong></p>
+                <ol>
+                    <li>Downloaded PJM queue data for all projects with expected in-service dates before June 2026</li>
+                    <li>Filtered to projects that entered the queue before 2022 (reasonable expectation of completion)</li>
+                    <li>Identified projects withdrawn, suspended, or still pending vs. those that reached commercial operation</li>
+                    <li>Applied technology-specific ELCC ratings to convert nameplate MW to UCAP</li>
+                </ol>
+
+                <div class="formula">
+                    <div class="formula-main">
+                        <span class="var">UCAP Shortfall</span>
+                        <span class="op">=</span>
+                        <span class="fn">Σ</span>(<span class="var">Expected MW</span> <span class="op">×</span> <span class="var">ELCC</span>)
+                        <span class="op">−</span>
+                        <span class="fn">Σ</span>(<span class="var">Completed MW</span> <span class="op">×</span> <span class="var">ELCC</span>)
+                    </div>
+                </div>
+
+                <p><strong>ELCC Ratings Applied (2026/27 BRA values):</strong></p>
+                <table>
+                    <tr><th>Technology</th><th>ELCC Rating</th></tr>
+                    <tr><td>Solar (Fixed Tilt)</td><td>7%</td></tr>
+                    <tr><td>Solar (Tracking)</td><td>11%</td></tr>
+                    <tr><td>Onshore Wind</td><td>14%</td></tr>
+                    <tr><td>Battery Storage (4-hr)</td><td>50%</td></tr>
+                    <tr><td>Natural Gas CC</td><td>74%</td></tr>
+                    <tr><td>Natural Gas CT</td><td>60%</td></tr>
+                </table>
+
+                <div class="callout callout-info">
+                    <p><strong>Why UCAP adjustment matters:</strong> A 100 MW solar project only provides ~11 MW of capacity credit. Without UCAP adjustment, queue delays would appear even larger in raw MW terms, but the capacity market impact would be overstated.</p>
+                </div>
+            </div>
+
+            <!-- Coal Retirements -->
+            <div class="data-card">
+                <h4><span class="dot" style="background: var(--color-coal);"></span> Coal Retirements: -15,000 MW</h4>
+
+                <p><strong>What it measures:</strong> Coal-fired generation capacity that retired or announced retirement between 2020 and the 2026/27 delivery year.</p>
+
+                <p><strong>Source:</strong> <a href="https://www.eia.gov/electricity/data/eia860/" target="_blank">EIA Form 860</a> (generator-level data)</p>
+
+                <p><strong>Calculation methodology:</strong></p>
+                <ol>
+                    <li>Queried EIA 860 for all generators with primary fuel type = coal (BIT, SUB, LIG) in PJM balancing authority</li>
+                    <li>Identified units with retirement dates between Jan 2020 and June 2026</li>
+                    <li>Summed nameplate capacity of retired units</li>
+                    <li>Coal capacity has high ELCC (~83%), so nameplate ≈ UCAP for this category</li>
+                </ol>
+
+                <p><strong>Key retirements include:</strong></p>
+                <ul>
+                    <li>Brandon Shores (1,273 MW) - Maryland, retired 2025</li>
+                    <li>Homer City (1,884 MW) - Pennsylvania, retired 2023</li>
+                    <li>Cheswick (565 MW) - Pennsylvania, retired 2023</li>
+                    <li>Numerous smaller units across the PJM footprint</li>
+                </ul>
+
+                <div class="callout callout-warning">
+                    <p><strong>Note:</strong> The 15,000 MW figure is an estimate based on announced retirements. Actual retirements may vary based on reliability must-run agreements and other factors.</p>
+                </div>
+            </div>
+
+            <!-- Thermal Derates -->
+            <div class="data-card">
+                <h4><span class="dot" style="background: var(--color-derates);"></span> Thermal Derates: -10,800 MW</h4>
+
+                <p><strong>What it measures:</strong> The reduction in credited capacity for thermal generators following Winter Storm Elliott (December 2022), which revealed that the fleet was less reliable than previously accredited.</p>
+
+                <p><strong>Source:</strong> <a href="https://www.nerc.com/programs/reliability-assessment--performance-analysis/generating-availability-data-system" target="_blank">NERC GADS</a> (Generator Availability Data System) EFORd data; PJM capacity accreditation changes</p>
+
+                <p><strong>Background:</strong> During Winter Storm Elliott (Dec 23-24, 2022), PJM experienced 46 GW of forced outages—approximately 23% of the total fleet—during extreme cold. This event demonstrated that thermal generators (gas, coal, oil) could not perform to their credited capacity levels during winter peak conditions.</p>
+
+                <p><strong>PJM's response:</strong> Beginning with the 2025/26 BRA, PJM implemented more stringent capacity accreditation based on actual historical performance during stress events, resulting in lower UCAP values for thermal resources.</p>
+
+                <div class="formula">
+                    <div class="formula-main">
+                        <span class="var">Derate</span>
+                        <span class="op">=</span>
+                        <span class="var">Pre-Elliott UCAP</span>
+                        <span class="op">−</span>
+                        <span class="var">Post-Elliott UCAP</span>
+                    </div>
+                </div>
+
+                <div class="callout callout-info">
+                    <p><strong>This is not a "new" reliability problem</strong>—it's recognition of pre-existing unreliability that wasn't previously reflected in capacity accreditation. The supply-demand balance was always tighter than the numbers showed; Elliott just revealed it.</p>
+                </div>
+            </div>
+
+            <!-- Data Centers -->
+            <div class="data-card">
+                <h4><span class="dot" style="background: var(--color-datacenter);"></span> Data Centers: +7,927 MW Load</h4>
+
+                <p><strong>What it measures:</strong> The increase in peak load forecast attributable to data center growth, measured as the difference between the current 2026 forecast and the 2020 forecast for the same period.</p>
+
+                <p><strong>Source:</strong> <a href="https://www.monitoringanalytics.com/reports/Reports/2024.shtml" target="_blank">IMM State of the Market Report</a>, Scenario 88 analysis</p>
+
+                <p><strong>Calculation methodology:</strong></p>
+                <ol>
+                    <li>Compared PJM's 2020 load forecast for the 2026/27 delivery year</li>
+                    <li>Compared to current load forecast incorporating actual data center commitments</li>
+                    <li>The difference represents load growth above what was expected in 2020</li>
+                </ol>
+
+                <p><strong>Geographic concentration:</strong> The majority of data center load growth is concentrated in the DOM (Dominion) zone in Northern Virginia, which hosts the largest concentration of data centers in the world.</p>
+
+                <div class="callout callout-warning">
+                    <p><strong>Important distinction:</strong> The 7,927 MW represents <em>forecast</em> load growth above the 2020 baseline. Actual data center consumption may differ from forecasted values. Load forecasting for data centers is particularly challenging due to rapid AI-driven growth.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Attribution Methodology -->
+        <section id="attribution">
+            <h2>Attribution Methodology Comparison</h2>
+
+            <h3>Method A: Sequential Counterfactual (IMM Approach)</h3>
+
+            <p>The standard approach used by the IMM and many analysts:</p>
+            <ol>
+                <li>Start with actual market clearing (at price cap: $329.17)</li>
+                <li>Remove one factor (e.g., data center load)</li>
+                <li>Re-run market clearing simulation</li>
+                <li>Attribute the price difference to that factor</li>
+                <li>Repeat for remaining factors</li>
+            </ol>
+
+            <p><strong>The problem:</strong> When the market clears at the price cap, removing <em>any</em> factor causes the price to drop significantly. The first factor analyzed absorbs 100% of the "blame" because subsequent factors show zero marginal impact (the price has already fallen below the cap).</p>
+
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin: 1.5rem 0;">
+                <div class="formula" style="margin: 0;">
+                    <div style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;">If Factor A analyzed first</div>
+                    <div style="text-align: left; font-size: 0.95rem;">
+                        <div style="margin-bottom: 0.4rem;"><span style="color: var(--accent-red);">Factor A:</span> <span style="color: var(--text-secondary);">$329 → $180</span> <span style="color: var(--accent-green); font-weight: 600;">= 100%</span></div>
+                        <div style="margin-bottom: 0.4rem;"><span style="color: var(--text-secondary);">Factor B:</span> <span style="color: var(--text-secondary);">$180 → $180</span> <span style="opacity: 0.5;">= 0%</span></div>
+                        <div><span style="color: var(--text-secondary);">Factor C:</span> <span style="color: var(--text-secondary);">$180 → $180</span> <span style="opacity: 0.5;">= 0%</span></div>
+                    </div>
+                </div>
+                <div class="formula" style="margin: 0;">
+                    <div style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;">If Factor B analyzed first</div>
+                    <div style="text-align: left; font-size: 0.95rem;">
+                        <div style="margin-bottom: 0.4rem;"><span style="color: var(--accent-red);">Factor B:</span> <span style="color: var(--text-secondary);">$329 → $180</span> <span style="color: var(--accent-green); font-weight: 600;">= 100%</span></div>
+                        <div style="margin-bottom: 0.4rem;"><span style="color: var(--text-secondary);">Factor A:</span> <span style="color: var(--text-secondary);">$180 → $180</span> <span style="opacity: 0.5;">= 0%</span></div>
+                        <div><span style="color: var(--text-secondary);">Factor C:</span> <span style="color: var(--text-secondary);">$180 → $180</span> <span style="opacity: 0.5;">= 0%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <h3>Method B: Shapley Values</h3>
+
+            <p>A game-theoretic approach that averages across all possible orderings:</p>
+            <ol>
+                <li>Calculate all 24 permutations of the 4 factors (4! = 24)</li>
+                <li>For each permutation, calculate each factor's marginal contribution</li>
+                <li>Average each factor's contribution across all orderings</li>
+            </ol>
+
+            <p><strong>Result at price cap:</strong> When the market is at the cap, Shapley values tend toward equal attribution (25% each) because all factors are equally necessary to push the market to the cap.</p>
+
+            <h3>Method C: Magnitude-Weighted Attribution (Our Approach)</h3>
+
+            <p>Allocate responsibility proportional to each factor's contribution to the total supply-demand shift:</p>
+
+            <div class="formula">
+                <div class="formula-main">
+                    <span class="var">Attribution<sub>i</sub></span>
+                    <span class="op">=</span>
+                    (<span class="var">MW<sub>i</sub></span> <span class="op">÷</span> <span class="var">Total MW</span>)
+                    <span class="op">×</span> 100%
+                </div>
+                <div class="formula-sub">
+                    Total MW = 21,323 + 15,000 + 10,800 + 7,927 = <strong>55,050 MW</strong>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 1.5rem 0;">
+                <div style="background: rgba(163, 113, 247, 0.1); padding: 1rem; border-radius: 8px; text-align: center;">
+                    <div style="color: var(--color-queue); font-size: 1.5rem; font-weight: 700;">39%</div>
+                    <div style="color: var(--text-secondary); font-size: 0.85rem;">Queue Delays</div>
+                    <div style="color: var(--text-secondary); font-size: 0.75rem; opacity: 0.7;">21,323 ÷ 55,050</div>
+                </div>
+                <div style="background: rgba(110, 118, 129, 0.15); padding: 1rem; border-radius: 8px; text-align: center;">
+                    <div style="color: var(--text-primary); font-size: 1.5rem; font-weight: 700;">27%</div>
+                    <div style="color: var(--text-secondary); font-size: 0.85rem;">Coal Retirements</div>
+                    <div style="color: var(--text-secondary); font-size: 0.75rem; opacity: 0.7;">15,000 ÷ 55,050</div>
+                </div>
+                <div style="background: rgba(219, 109, 40, 0.15); padding: 1rem; border-radius: 8px; text-align: center;">
+                    <div style="color: var(--color-derates); font-size: 1.5rem; font-weight: 700;">20%</div>
+                    <div style="color: var(--text-secondary); font-size: 0.85rem;">Thermal Derates</div>
+                    <div style="color: var(--text-secondary); font-size: 0.75rem; opacity: 0.7;">10,800 ÷ 55,050</div>
+                </div>
+                <div style="background: rgba(88, 166, 255, 0.12); padding: 1rem; border-radius: 8px; text-align: center;">
+                    <div style="color: var(--color-datacenter); font-size: 1.5rem; font-weight: 700;">14%</div>
+                    <div style="color: var(--text-secondary); font-size: 0.85rem;">Data Centers</div>
+                    <div style="color: var(--text-secondary); font-size: 0.75rem; opacity: 0.7;">7,927 ÷ 55,050</div>
+                </div>
+            </div>
+
+            <p><strong>Why this approach:</strong></p>
+            <ul>
+                <li><strong>Order-independent:</strong> Results don't change based on analysis order</li>
+                <li><strong>Intuitive:</strong> Larger shifts get more attribution</li>
+                <li><strong>Actionable:</strong> Identifies which factors would have the largest impact if addressed</li>
+            </ul>
+
+            <div class="callout callout-purple">
+                <p><strong>Key insight:</strong> By this measure, queue delays (39%) is the largest driver—nearly 3x the impact of data centers (14%). Fixing the interconnection queue would have far greater impact on capacity prices than restricting data center growth.</p>
+            </div>
+        </section>
+
+        <!-- VRR Curve -->
+        <section id="vrr">
+            <h2>The VRR Demand Curve</h2>
+
+            <p>PJM's capacity market uses a Variable Resource Requirement (VRR) demand curve that creates non-linear price responses:</p>
+
+            <h4>2026/27 BRA Parameters</h4>
+            <table>
+                <tr><th>Parameter</th><th>Value</th><th>Source</th></tr>
+                <tr><td>Reliability Requirement</td><td>134,520 MW</td><td>PJM Planning</td></tr>
+                <tr><td>Net CONE</td><td>$212.14/MW-day</td><td>FERC ER25-1357</td></tr>
+                <tr><td>Price Cap</td><td>$329.17/MW-day</td><td>1.5 × Net CONE + adjustment</td></tr>
+                <tr><td>Price Floor</td><td>$177.24/MW-day</td><td>FERC ER25-1357 (temporary for 2026/27 & 2027/28)</td></tr>
+            </table>
+
+            <h4>Curve Shape</h4>
+            <p>The VRR curve creates a "cliff" effect at the price cap:</p>
+            <ul>
+                <li>Below ~97% of Reliability Requirement: Price = Cap ($329.17)</li>
+                <li>At 100% of Reliability Requirement: Price = Net CONE ($212.14)</li>
+                <li>At ~103% of Reliability Requirement: Price = Floor ($177.24)</li>
+                <li>Above 103%: Price stays at Floor ($177.24)</li>
+            </ul>
+
+            <div class="callout callout-info">
+                <p><strong>Note:</strong> The $177.24 floor was approved by FERC specifically for the 2026/27 and 2027/28 delivery years to prevent extreme price volatility. Without the floor, the curve would continue down to $0 at 105% of the reliability requirement.</p>
+            </div>
+
+            <p>This curve shape is why sequential counterfactual analysis fails: when supply is tight enough to hit the cap, removing <em>any</em> factor causes a large price drop as you move down the steep portion of the curve.</p>
+        </section>
+
+        <!-- Data Quality -->
+        <section id="quality">
+            <h2>Data Quality & Limitations</h2>
+
+            <table>
+                <tr>
+                    <th>Factor</th>
+                    <th>Confidence</th>
+                    <th>Notes</th>
+                </tr>
+                <tr>
+                    <td>Data Centers (+7,927 MW)</td>
+                    <td style="color: var(--accent-green);">VERIFIED</td>
+                    <td>Directly from IMM Scenario 88 analysis</td>
+                </tr>
+                <tr>
+                    <td>Queue Delays (-21,323 MW)</td>
+                    <td style="color: var(--accent-blue);">CALCULATED</td>
+                    <td>Derived from PJM queue data with ELCC adjustments</td>
+                </tr>
+                <tr>
+                    <td>Coal Retirements (-15,000 MW)</td>
+                    <td style="color: #d29922;">ESTIMATE</td>
+                    <td>Based on EIA 860 announced retirements; actual may vary</td>
+                </tr>
+                <tr>
+                    <td>Thermal Derates (-10,800 MW)</td>
+                    <td style="color: var(--color-derates);">POST-ELLIOTT</td>
+                    <td>Reflects accreditation changes after Winter Storm Elliott revealed fleet underperformance</td>
+                </tr>
+            </table>
+
+            <h3>Known Limitations</h3>
+            <ul>
+                <li><strong>Baseline selection:</strong> Using 2020 as baseline; different baselines would yield different results</li>
+                <li><strong>Factor interdependence:</strong> Factors may interact (e.g., coal retirements affect queue dynamics)</li>
+                <li><strong>Forecast uncertainty:</strong> Data center load forecasts are particularly uncertain</li>
+                <li><strong>ELCC approximations:</strong> Used class-average ELCC ratings rather than unit-specific values</li>
+                <li><strong>Geographic aggregation:</strong> Analysis is RTO-level; LDA-specific impacts may differ</li>
+            </ul>
+        </section>
+
+        <!-- References -->
+        <section id="references">
+            <h2>Primary Sources</h2>
+
+            <h4>PJM Documents</h4>
+            <ul>
+                <li><a href="https://www.pjm.com/markets-and-operations/rpm" target="_blank">PJM RPM (Reliability Pricing Model) Documentation</a></li>
+                <li><a href="https://www.pjm.com/planning/service-requests" target="_blank">PJM Interconnection Queue</a></li>
+                <li><a href="https://www.pjm.com/planning/resource-adequacy-planning/effective-load-carrying-capability" target="_blank">PJM ELCC (Effective Load Carrying Capability) Ratings</a></li>
+                <li>FERC Docket ER25-1357 (2026/27 BRA Parameters)</li>
+            </ul>
+
+            <h4>EIA Data</h4>
+            <ul>
+                <li><a href="https://www.eia.gov/electricity/data/eia860/" target="_blank">EIA Form 860</a> - Generator characteristics and retirements</li>
+                <li><a href="https://www.eia.gov/electricity/data/eia923/" target="_blank">EIA Form 923</a> - Generation and fuel data</li>
+            </ul>
+
+            <h4>IMM Reports</h4>
+            <ul>
+                <li><a href="https://www.monitoringanalytics.com/reports/Reports/2024.shtml" target="_blank">Monitoring Analytics State of the Market Reports</a></li>
+                <li>IMM Scenario Analysis (Scenario 88 - Data Center Impact)</li>
+            </ul>
+
+            <h4>Other Sources</h4>
+            <ul>
+                <li><a href="https://www.nerc.com/programs/reliability-assessment--performance-analysis/generating-availability-data-system" target="_blank">NERC GADS</a> - Generator availability data</li>
+                <li>FERC Winter Storm Elliott Report (2023)</li>
+            </ul>
+        </section>
+
+        <!-- Contact -->
+        <section id="contact">
+            <h2>Questions & Feedback</h2>
+            <p>This analysis is intended to contribute to the public discussion around capacity market attribution. For questions, corrections, or feedback, please open an issue on the <a href="https://github.com/NathanDIyer/pjm-capacity-attribution" target="_blank">GitHub repository</a>.</p>
+        </section>
+
+        <footer>
+            <p>Last updated: January 2025</p>
+            <p style="margin-top: 0.5rem;"><a href="index.html">← Back to main analysis</a></p>
+        </footer>
+    </div>
+</body>
+</html>

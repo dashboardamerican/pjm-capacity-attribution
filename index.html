@@ -1,0 +1,2794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Who Really Caused PJM's Record Capacity Prices?</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0d1117;
+            --bg-card: #161b22;
+            --bg-card-hover: #1c2128;
+            --border: #30363d;
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --accent-blue: #58a6ff;
+            --accent-green: #3fb950;
+            --accent-red: #f85149;
+            --accent-yellow: #d29922;
+            --accent-purple: #a371f7;
+            --accent-orange: #db6d28;
+
+            /* Factor colors */
+            --color-datacenter: #58a6ff;
+            --color-coal: #6e7681;
+            --color-queue: #a371f7;
+            --color-derates: #db6d28;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        /* ========== HERO SECTION ========== */
+        .hero {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 2rem;
+            position: relative;
+            overflow: hidden;
+            background: var(--bg-dark);
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background:
+                radial-gradient(ellipse at 20% 30%, rgba(248, 81, 73, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 70%, rgba(163, 113, 247, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 50%, rgba(88, 166, 255, 0.05) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        .hero-content {
+            position: relative;
+            z-index: 1;
+            animation: fadeInUp 1s ease-out;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .hero h1 {
+            font-size: clamp(2rem, 5vw, 3.5rem);
+            font-weight: 800;
+            margin-bottom: 1rem;
+            line-height: 1.15;
+            max-width: 900px;
+        }
+
+        .hero .subtitle {
+            font-size: clamp(1rem, 2vw, 1.25rem);
+            color: var(--text-secondary);
+            max-width: 600px;
+            margin: 0 auto 2.5rem;
+        }
+
+        .price-display {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 0.25rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .price-amount {
+            font-size: clamp(4rem, 15vw, 9rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent-red) 0%, var(--accent-orange) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { filter: drop-shadow(0 0 20px rgba(248, 81, 73, 0.3)); }
+            50% { filter: drop-shadow(0 0 40px rgba(248, 81, 73, 0.5)); }
+        }
+
+        .price-unit {
+            font-size: clamp(1.25rem, 3vw, 2rem);
+            color: var(--text-secondary);
+        }
+
+        .price-label {
+            font-size: 1rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .price-change {
+            display: inline-block;
+            font-size: 1.25rem;
+            color: var(--accent-red);
+            background: rgba(248, 81, 73, 0.1);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            margin-top: 0.5rem;
+        }
+
+        .scroll-cue {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: var(--text-secondary);
+            animation: bounce 2s infinite;
+            opacity: 0.7;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            50% { transform: translateX(-50%) translateY(10px); }
+        }
+
+        .scroll-cue svg {
+            width: 24px;
+            height: 24px;
+            margin-top: 0.5rem;
+        }
+
+        /* ========== SCROLLYTELLING CONTAINER ========== */
+        .scroll-container {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 2rem;
+            max-width: 1400px;
+            margin: 0 auto;
+            margin-top: 2rem;
+            padding: 0 2rem;
+        }
+
+        .scroll-sections {
+            position: relative;
+            z-index: 1;
+        }
+
+        .sticky-viz {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1;
+        }
+
+        .viz-content {
+            width: 100%;
+            max-width: 950px;
+            padding: 1rem;
+            transition: opacity 0.3s ease;
+        }
+
+        .scroll-section {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            padding: 2rem 0;
+        }
+
+        .scroll-section:first-child {
+            min-height: 60vh;
+            justify-content: center;
+        }
+
+        /* hero-active overlay removed - broke scrollytelling layout */
+
+        .text-box {
+            background: rgba(22, 27, 34, 0.97);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.75rem;
+            max-width: 360px;
+            box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+        }
+
+        .text-box h2 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: var(--text-primary);
+            font-weight: 700;
+        }
+
+        .text-box p {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            margin-bottom: 0.875rem;
+            line-height: 1.7;
+        }
+
+        .text-box p:last-child {
+            margin-bottom: 0;
+        }
+
+        .text-box .highlight {
+            color: var(--accent-blue);
+            font-weight: 600;
+        }
+
+        .text-box .highlight-red {
+            color: var(--accent-red);
+            font-weight: 600;
+        }
+
+        .text-box .highlight-green {
+            color: var(--accent-green);
+            font-weight: 600;
+        }
+
+        .text-box .factor-list {
+            margin: 1rem 0;
+        }
+
+        .text-box .factor-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+        }
+
+        .text-box .factor-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* ========== COMPARISON CARDS ========== */
+        .comparison-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            max-width: 850px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .method-card {
+            background: var(--bg-card);
+            border: 2px solid var(--border);
+            border-radius: 16px;
+            padding: 1.75rem;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .method-card.active {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 40px rgba(88, 166, 255, 0.15);
+        }
+
+        .method-card.active-green {
+            border-color: var(--accent-green);
+            box-shadow: 0 0 40px rgba(63, 185, 80, 0.15);
+        }
+
+        .method-card.dimmed {
+            opacity: 0.35;
+            transform: scale(0.98);
+        }
+
+        .method-card h3 {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .method-card .method-name {
+            font-size: 1.35rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+        }
+
+        .method-a .method-name { color: var(--accent-red); }
+        .method-b .method-name { color: var(--accent-green); }
+
+        .method-card .method-desc {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 1.5rem;
+        }
+
+        /* ========== ATTRIBUTION BARS ========== */
+        .attribution-bars {
+            margin-top: 1rem;
+        }
+
+        .attr-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 0.875rem;
+        }
+
+        .attr-label {
+            width: 100px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            flex-shrink: 0;
+        }
+
+        .attr-bar-container {
+            flex: 1;
+            height: 32px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 6px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .attr-bar {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 10px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: white;
+            min-width: 0;
+        }
+
+        .attr-bar.datacenter { background: linear-gradient(90deg, var(--color-datacenter), #79c0ff); }
+        .attr-bar.coal { background: linear-gradient(90deg, var(--color-coal), #8b949e); }
+        .attr-bar.queue { background: linear-gradient(90deg, var(--color-queue), #c297ff); }
+        .attr-bar.derates { background: linear-gradient(90deg, var(--color-derates), #f0883e); }
+
+        .attr-value {
+            width: 70px;
+            text-align: right;
+            font-family: 'SF Mono', Monaco, 'Consolas', monospace;
+            font-size: 0.85rem;
+            margin-left: 0.75rem;
+            flex-shrink: 0;
+        }
+
+        /* ========== FACTOR CARDS GRID ========== */
+        .factor-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.25rem;
+            max-width: 750px;
+            margin: 0 auto;
+        }
+
+        .factor-card {
+            background: var(--bg-card);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+        }
+
+        .factor-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--text-secondary);
+        }
+
+        .factor-card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .factor-card-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+        }
+
+        .factor-card h4 {
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        .factor-card .factor-mw {
+            font-size: 2rem;
+            font-weight: 800;
+            margin-bottom: 0.25rem;
+        }
+
+        .factor-card .factor-desc {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        /* ========== ORDERING DEMO ========== */
+        .ordering-demo {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .ordering-demo-header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .ordering-demo-header h3 {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .ordering-demo-header p {
+            color: var(--accent-blue);
+            font-size: 0.9rem;
+        }
+
+        .drag-list {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .drag-item {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.875rem 1rem;
+            margin-bottom: 0.5rem;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .drag-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .drag-item:hover {
+            background: rgba(255,255,255,0.06);
+            border-color: var(--accent-blue);
+        }
+
+        .drag-item.dragging {
+            opacity: 0.5;
+            cursor: grabbing;
+            border-color: var(--accent-blue);
+            background: rgba(88, 166, 255, 0.1);
+        }
+
+        .drag-item .factor-info {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .drag-item .order-num {
+            font-weight: 700;
+            color: var(--text-secondary);
+            width: 24px;
+        }
+
+        .drag-item .factor-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .drag-item .factor-name {
+            font-weight: 500;
+        }
+
+        .drag-item .factor-mw {
+            font-family: 'SF Mono', Monaco, monospace;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        .drag-item .drag-handle {
+            color: var(--text-secondary);
+            font-size: 1.25rem;
+            cursor: grab;
+        }
+
+        .ordering-results {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+        }
+
+        .ordering-result-card {
+            background: var(--bg-card);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            padding: 1.25rem;
+        }
+
+        .ordering-result-card.method-a-card {
+            border-color: rgba(248, 81, 73, 0.3);
+        }
+
+        .ordering-result-card.method-b-card {
+            border-color: rgba(63, 185, 80, 0.3);
+        }
+
+        .ordering-result-card h4 {
+            font-size: 0.8rem;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .method-a-card h4 { color: var(--accent-red); }
+        .method-b-card h4 { color: var(--accent-green); }
+
+        .ordering-attr {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .ordering-attr:last-child {
+            border-bottom: none;
+        }
+
+        .ordering-attr .name {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .ordering-attr .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .ordering-attr .value {
+            font-family: 'SF Mono', Monaco, monospace;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .method-a-card .ordering-attr .value { color: var(--accent-red); }
+        .method-b-card .ordering-attr .value { color: var(--accent-green); }
+
+        .ordering-note {
+            text-align: center;
+            margin-top: 1rem;
+            padding: 0.75rem;
+            background: rgba(248, 81, 73, 0.1);
+            border-radius: 8px;
+            font-size: 0.85rem;
+            color: var(--accent-red);
+        }
+
+        /* ========== VRR CURVE ========== */
+        .vrr-container {
+            width: 100%;
+            max-width: 850px;
+            margin: 0 auto;
+        }
+
+        .vrr-chart {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.5rem;
+        }
+
+        .vrr-chart svg {
+            width: 100%;
+            display: block;
+        }
+
+        .vrr-chart .axis-label {
+            fill: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .vrr-chart .axis line,
+        .vrr-chart .axis path {
+            stroke: var(--border);
+        }
+
+        .vrr-chart .axis text {
+            fill: var(--text-secondary);
+            font-size: 11px;
+        }
+
+        /* ========== PERMUTATIONS GRID ========== */
+        .permutation-container {
+            width: 100%;
+            max-width: 950px;
+            margin: 0 auto;
+        }
+
+        .perm-header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .perm-header h3 {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .perm-header .focus-factor {
+            color: var(--color-datacenter);
+            font-weight: 600;
+        }
+
+        .perm-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .perm-cell {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.5rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: default;
+        }
+
+        .perm-cell:hover {
+            border-color: var(--text-secondary);
+        }
+
+        .perm-cell.has-credit {
+            border-color: rgba(88, 166, 255, 0.5);
+            background: rgba(88, 166, 255, 0.05);
+        }
+
+        .perm-cell .order-dots {
+            display: flex;
+            justify-content: center;
+            gap: 3px;
+            margin-bottom: 0.4rem;
+        }
+
+        .perm-cell .mini-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .perm-cell .perm-value {
+            font-family: 'SF Mono', Monaco, monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .perm-cell.has-credit .perm-value {
+            color: var(--accent-blue);
+        }
+
+        .perm-cell:not(.has-credit) .perm-value {
+            color: var(--text-secondary);
+        }
+
+        .shapley-result {
+            background: var(--bg-card);
+            border: 2px solid var(--accent-green);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+        }
+
+        .shapley-result .label {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .shapley-result .formula {
+            font-family: 'SF Mono', Monaco, monospace;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .shapley-result .result {
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--accent-green);
+        }
+
+        .shapley-result .result-note {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            margin-top: 0.5rem;
+        }
+
+        /* ========== FINAL COMPARISON ========== */
+        .final-comparison {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .stacked-section {
+            margin-bottom: 2rem;
+        }
+
+        .stacked-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 0.5rem;
+        }
+
+        .stacked-label .method-name {
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        .stacked-label .method-a { color: var(--accent-red); }
+        .stacked-label .method-b { color: var(--accent-green); }
+
+        .stacked-label .method-desc {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .stacked-bar {
+            height: 56px;
+            display: flex;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .stacked-segment {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: white;
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stacked-segment::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .stacked-segment:hover::after {
+            opacity: 1;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            justify-content: center;
+            margin-top: 2rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .legend-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+        }
+
+        .legend-label {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .insight-box {
+            background: rgba(63, 185, 80, 0.1);
+            border: 1px solid rgba(63, 185, 80, 0.3);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 2rem;
+            text-align: center;
+        }
+
+        .insight-box h4 {
+            color: var(--accent-green);
+            margin-bottom: 0.5rem;
+        }
+
+        .insight-box p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        /* ========== CONCLUSION ========== */
+        .conclusion {
+            padding: 6rem 2rem;
+            text-align: center;
+            background: linear-gradient(180deg, var(--bg-dark) 0%, #080a0d 100%);
+        }
+
+        .conclusion h2 {
+            font-size: clamp(1.75rem, 4vw, 2.5rem);
+            margin-bottom: 1.25rem;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .conclusion p {
+            max-width: 600px;
+            margin: 0 auto 1.25rem;
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+        }
+
+        .key-takeaway {
+            background: var(--bg-card);
+            border: 2px solid var(--accent-green);
+            border-radius: 16px;
+            padding: 2.5rem;
+            max-width: 650px;
+            margin: 2.5rem auto 0;
+            box-shadow: 0 0 60px rgba(63, 185, 80, 0.1);
+        }
+
+        .key-takeaway h3 {
+            color: var(--accent-green);
+            margin-bottom: 0.75rem;
+            font-size: 1.25rem;
+        }
+
+        .key-takeaway > p {
+            margin-bottom: 1.5rem;
+            font-size: 1rem;
+        }
+
+        .equal-share {
+            display: flex;
+            justify-content: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .share-item {
+            text-align: center;
+            padding: 1rem 1.25rem;
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+            min-width: 100px;
+            border: 1px solid var(--border);
+        }
+
+        .share-item .pct {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: var(--accent-green);
+        }
+
+        .share-item .label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        .share-item .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 1200px) {
+            .scroll-container {
+                grid-template-columns: 320px 1fr;
+                gap: 1.5rem;
+            }
+
+            .text-box {
+                max-width: 300px;
+                padding: 1.5rem;
+            }
+
+            .comparison-container {
+                gap: 1rem;
+            }
+
+            .method-card {
+                padding: 1.25rem;
+            }
+        }
+
+        @media (max-width: 900px) {
+            .scroll-container {
+                display: block;
+                padding: 0 1rem;
+            }
+
+            .sticky-viz {
+                position: relative;
+                height: auto;
+                min-height: 70vh;
+                padding: 2rem 0;
+            }
+
+            .scroll-section {
+                min-height: auto;
+                padding: 2rem 0;
+            }
+
+            .text-box {
+                max-width: 100%;
+                margin: 0 auto 2rem;
+            }
+
+            .comparison-container,
+            .ordering-results {
+                grid-template-columns: 1fr;
+                gap: 1rem;
+            }
+
+            .perm-grid {
+                grid-template-columns: repeat(4, 1fr);
+            }
+        }
+
+        @media (max-width: 600px) {
+            .text-box {
+                padding: 1.25rem;
+            }
+
+            .factor-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .perm-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+
+            .equal-share {
+                gap: 0.5rem;
+            }
+
+            .share-item {
+                min-width: 70px;
+                padding: 0.75rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- ========== HERO SECTION ========== -->
+    <section class="hero">
+        <div class="hero-content">
+            <h1>Who Really Caused PJM's Record Capacity Prices?</h1>
+            <p class="subtitle">The answer depends on which math you use - and one method gives a dangerously misleading answer.</p>
+
+            <div class="price-label">2026/27 Capacity Market Price</div>
+            <div class="price-display">
+                <span class="price-amount">$329</span>
+                <span class="price-unit">/MW-day</span>
+            </div>
+            <div class="price-change">+1,038% from 2024</div>
+        </div>
+
+        <div class="scroll-cue">
+            <span>Scroll to explore</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M7 13l5 5 5-5M7 6l5 5 5-5"/>
+            </svg>
+        </div>
+    </section>
+
+    <!-- ========== MAIN SCROLLYTELLING ========== -->
+    <div class="scroll-container">
+        <div class="scroll-sections">
+            <!-- Section 0: The Stakes -->
+            <section class="scroll-section" data-step="0">
+                <div class="text-box">
+                    <h2>The $14 Billion Question</h2>
+                    <p>PJM's capacity market procures 135,000 MW of generation. At $329/MW-day, that's roughly <span class="highlight">$16 billion annually</span>.</p>
+                    <p>The price spike represents about <span class="highlight-red">$14 billion in additional costs</span> flowing to consumers.</p>
+                    <p>What is driving this?</p>
+                </div>
+            </section>
+
+            <!-- Section 1: The Suspects -->
+            <section class="scroll-section" data-step="1">
+                <div class="text-box">
+                    <h2>The Usual Suspects</h2>
+                    <p>Four factors tightened supply-demand (ordered by MW impact):</p>
+                    <div class="factor-list">
+                        <div class="factor-item">
+                            <div class="factor-dot" style="background: var(--color-queue)"></div>
+                            <span><strong>Queue Delays:</strong> -21,323 MW <em style="opacity:0.7">UCAP</em></span>
+                        </div>
+                        <div class="factor-item">
+                            <div class="factor-dot" style="background: var(--color-coal)"></div>
+                            <span><strong>Coal Retirements:</strong> -15,000 MW</span>
+                        </div>
+                        <div class="factor-item">
+                            <div class="factor-dot" style="background: var(--color-derates)"></div>
+                            <span><strong>Thermal Derates:</strong> -10,800 MW</span>
+                        </div>
+                        <div class="factor-item">
+                            <div class="factor-dot" style="background: var(--color-datacenter)"></div>
+                            <span><strong>Data Centers:</strong> +7,927 MW load</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section 2: Method A Results -->
+            <section class="scroll-section" data-step="2">
+                <div class="text-box">
+                    <h2>Method A: Industry Standard</h2>
+                    <p>The IMM and most analysts use <span class="highlight-red">sequential counterfactuals</span>: remove each factor one-at-a-time and measure the price change.</p>
+                    <p>The result? <span class="highlight-red">Data centers caused 100%</span> of the increase.</p>
+                    <p>Coal retirements? Zero. Queue delays? Zero.</p>
+                    <p>That can't be right...</p>
+                </div>
+            </section>
+
+            <!-- Section 3: The Problem Explained -->
+            <section class="scroll-section" data-step="3">
+                <div class="text-box">
+                    <h2>The Order Problem</h2>
+                    <p>Method A's fatal flaw: <span class="highlight-red">the order you analyze factors determines the answer</span>.</p>
+                    <p>The first factor analyzed gets <span class="highlight-red">100% of the blame</span>. Everything else shows zero impact.</p>
+                    <p>Put thermal derates first? They get 100%. The methodology "proves" whatever narrative you want.</p>
+                </div>
+            </section>
+
+            <!-- Section 4: Interactive Demo -->
+            <section class="scroll-section" data-step="4">
+                <div class="text-box">
+                    <h2>Try It Yourself</h2>
+                    <p>Click any factor to "analyze it first."</p>
+                    <p>Whichever you pick gets <span class="highlight-red">100% of the blame</span>.</p>
+                    <p>The conclusion is completely arbitrary.</p>
+                </div>
+            </section>
+
+            <!-- Section 5: VRR Curve -->
+            <section class="scroll-section" data-step="5">
+                <div class="text-box">
+                    <h2>The Price Cap Cliff</h2>
+                    <p>PJM's demand curve has a <span class="highlight">price cap at $329.17</span>. When supply tightens, prices hit this ceiling and stay there.</p>
+                    <p>At the price cap, whoever you analyze first gets all the blame. Later factors show no impact.</p>
+                </div>
+            </section>
+
+            <!-- Section 6: A Better Way -->
+            <section class="scroll-section" data-step="6">
+                <div class="text-box">
+                    <h2>A Better Way</h2>
+                    <p>If sequential analysis is arbitrary, what should we use instead?</p>
+                    <p>Simple: <span class="highlight" style="color: var(--accent-purple)">allocate by magnitude</span>.</p>
+                    <p>Which factor shifted supply-demand the most?</p>
+                </div>
+            </section>
+
+            <!-- Section 7: The Answer -->
+            <section class="scroll-section" data-step="7">
+                <div class="text-box">
+                    <h2>The Real Answer</h2>
+                    <p><span class="highlight" style="color: var(--accent-purple)">Queue Delays (39%)</span> is the largest driver.</p>
+                    <p>Data Centers? Just <span style="color: var(--color-datacenter)">14%</span> - the smallest factor.</p>
+                    <p>The IMM's ordering made them look like the villain.</p>
+                </div>
+            </section>
+
+            <!-- Section 8: Final Comparison -->
+            <section class="scroll-section" data-step="8">
+                <div class="text-box">
+                    <h2>Three Ways to Slice It</h2>
+                    <p><strong>Method A:</strong> Arbitrary (100% to first factor)</p>
+                    <p><strong>Method B:</strong> Shapley gives equal shares when at cap</p>
+                    <p><strong>Method C:</strong> By MW magnitude - <span class="highlight" style="color: var(--accent-purple)">Queue Delays (39%)</span> is the largest driver</p>
+                </div>
+            </section>
+
+            <!-- Section 9: Why It Matters -->
+            <section class="scroll-section" data-step="9">
+                <div class="text-box">
+                    <h2>Why This Matters</h2>
+                    <p>By magnitude, <span class="highlight" style="color: var(--accent-purple)">Queue Delays (39%)</span> is the largest driver - nearly 3x the impact of data centers (14%).</p>
+                    <p>Fixing the interconnection queue would have far more impact on capacity prices than restricting data centers.</p>
+                    <p><strong>Good policy requires good attribution.</strong></p>
+                </div>
+            </section>
+        </div>
+
+        <div class="sticky-viz">
+            <div class="viz-content" id="viz-content"></div>
+        </div>
+    </div>
+
+    <!-- ========== DEEP DIVES ========== -->
+    <section class="deep-dives" style="padding: 4rem 2rem; max-width: 1200px; margin: 0 auto;">
+        <h2 style="font-size: 2.5rem; text-align: center; margin-bottom: 1rem; color: var(--text-primary);">Understanding the Four Factors</h2>
+        <p style="text-align: center; color: var(--text-secondary); max-width: 700px; margin: 0 auto 3rem; font-size: 1.1rem;">
+            Each factor tells a story about why PJM's supply-demand balance tightened from 2020 to 2026.
+        </p>
+
+        <!-- Factor 1: Queue Delays -->
+        <div class="factor-deep-dive" id="queue-deep-dive" style="margin-bottom: 4rem; padding: 2rem; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-queue);"></div>
+                <h3 style="font-size: 1.8rem; color: var(--color-queue); margin: 0;">Queue Delays</h3>
+                <span style="font-size: 1.2rem; color: var(--text-secondary); margin-left: auto;">-21,323 MW UCAP (39%)</span>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 1.05rem; margin-bottom: 1.5rem;">
+                <strong style="color: var(--text-primary);">Supply can't get online.</strong> New generation projects are stuck in PJM's interconnection queue,
+                taking 4-5+ years to connect. Projects that were expected to be online by 2026 are still waiting.
+            </p>
+
+            <!-- Queue Chart -->
+            <div style="background: var(--bg-dark); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
+                <svg id="queue-chart" width="100%" height="300" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid meet">
+                </svg>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                <div style="text-align: center; padding: 1rem; background: rgba(163, 113, 247, 0.1); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--color-queue);">2,600+</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Projects in Queue</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(163, 113, 247, 0.1); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--color-queue);">4-5 yrs</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Avg. Wait Time</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(163, 113, 247, 0.1); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--color-queue);">~250 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Capacity Waiting</div>
+                </div>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 1rem; font-style: italic;">
+                Source: PJM Interconnection Queue. UCAP-adjusted using technology-specific ELCC ratings.
+            </p>
+        </div>
+
+        <!-- Factor 2: Coal Retirements -->
+        <div class="factor-deep-dive" id="coal-deep-dive" style="margin-bottom: 4rem; padding: 2rem; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-coal);"></div>
+                <h3 style="font-size: 1.8rem; color: var(--text-primary); margin: 0;">Coal Retirements</h3>
+                <span style="font-size: 1.2rem; color: var(--text-secondary); margin-left: auto;">-15,000 MW (27%)</span>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 1.05rem; margin-bottom: 1.5rem;">
+                <strong style="color: var(--text-primary);">Supply came offline.</strong> Coal plants that ran for decades are shutting down—unable to
+                compete with cheap natural gas and facing stricter environmental rules. PJM lost 15 GW of reliable baseload since 2020.
+            </p>
+
+            <!-- Coal Chart -->
+            <div style="background: var(--bg-dark); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
+                <svg id="coal-chart" width="100%" height="300" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid meet">
+                </svg>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                <div style="text-align: center; padding: 1rem; background: rgba(110, 118, 129, 0.15); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--text-primary);">~70 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">PJM Coal in 2010</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(110, 118, 129, 0.15); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--text-primary);">~40 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">PJM Coal in 2026</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(248, 81, 73, 0.15); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--accent-red);">-30 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Total Retired</div>
+                </div>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 1rem; font-style: italic;">
+                Source: EIA Form 860. Shows announced retirements through 2026 delivery year.
+            </p>
+        </div>
+
+        <!-- Factor 3: Thermal Derates -->
+        <div class="factor-deep-dive" id="derates-deep-dive" style="margin-bottom: 4rem; padding: 2rem; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-derates);"></div>
+                <h3 style="font-size: 1.8rem; color: var(--color-derates); margin: 0;">Thermal Derates</h3>
+                <span style="font-size: 1.2rem; color: var(--text-secondary); margin-left: auto;">-10,800 MW (20%)</span>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 1.05rem; margin-bottom: 1.5rem;">
+                <strong style="color: var(--text-primary);">Supply was weaker than credited.</strong> Winter Storm Elliott (Dec 2022) revealed that thermal plants
+                couldn't deliver when needed most. PJM now credits them for less capacity—reflecting actual performance, not nameplate ratings.
+            </p>
+
+            <!-- Derates Chart -->
+            <div style="background: var(--bg-dark); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
+                <svg id="derates-chart" width="100%" height="300" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid meet">
+                </svg>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                <div style="text-align: center; padding: 1rem; background: rgba(219, 109, 40, 0.15); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--color-derates);">46 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Forced Outages (Elliott)</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(219, 109, 40, 0.15); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--color-derates);">23%</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Of PJM Fleet Offline</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(219, 109, 40, 0.15); border-radius: 8px;">
+                    <div style="font-size: 2rem; font-weight: 700; color: var(--color-derates);">-10,800 MW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Capacity Derate</div>
+                </div>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 1rem; font-style: italic;">
+                Source: NERC GADS EFORd data. Post-Elliott accreditation reflects actual winter performance.
+            </p>
+        </div>
+
+        <!-- Factor 4: Data Centers -->
+        <div class="factor-deep-dive" id="datacenter-deep-dive" style="margin-bottom: 2rem; padding: 2rem; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-datacenter);"></div>
+                <h3 style="font-size: 1.8rem; color: var(--color-datacenter); margin: 0;">Data Centers</h3>
+                <span style="font-size: 1.2rem; color: var(--text-secondary); margin-left: auto;">+7,927 MW load (14%)</span>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 1.05rem; margin-bottom: 1.5rem;">
+                <strong style="color: var(--text-primary);">New load came online.</strong> Data center growth, especially in Northern Virginia (DOM zone),
+                exceeded the 2020 load forecast. This is real demand growth—but it's only 14% of the total supply-demand shift.
+            </p>
+
+            <!-- Data Center Chart -->
+            <div style="background: var(--bg-dark); border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem;">
+                <svg id="datacenter-chart" width="100%" height="300" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid meet">
+                </svg>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                <div style="text-align: center; padding: 1rem; background: rgba(88, 166, 255, 0.12); border-radius: 8px;">
+                    <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-datacenter);">~145 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">2020 Load Forecast</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(88, 166, 255, 0.12); border-radius: 8px;">
+                    <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-datacenter);">~153 GW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">2026 Actual Forecast</div>
+                </div>
+                <div style="text-align: center; padding: 1rem; background: rgba(88, 166, 255, 0.12); border-radius: 8px;">
+                    <div style="font-size: 1.5rem; font-weight: 700; color: var(--accent-green);">+7,927 MW</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Above 2020 Forecast</div>
+                </div>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 1rem; font-style: italic;">
+                Source: IMM Scenario 88 analysis. Shows load growth vs. 2020 baseline forecast.
+            </p>
+        </div>
+
+        <!-- Summary -->
+        <div style="text-align: center; padding: 2rem; background: linear-gradient(135deg, rgba(163, 113, 247, 0.1), rgba(88, 166, 255, 0.1)); border-radius: 16px; border: 1px solid rgba(163, 113, 247, 0.3);">
+            <h3 style="font-size: 1.5rem; color: var(--text-primary); margin-bottom: 1rem;">The Bottom Line</h3>
+            <p style="color: var(--text-secondary); font-size: 1.1rem; max-width: 800px; margin: 0 auto;">
+                All four factors contributed to PJM's tight capacity market.
+                <strong style="color: var(--color-queue);">Queue delays</strong> (supply stuck),
+                <strong style="color: var(--text-primary);">coal retirements</strong> (supply left),
+                <strong style="color: var(--color-derates);">thermal derates</strong> (supply weaker), and
+                <strong style="color: var(--color-datacenter);">data centers</strong> (demand grew).
+                Blaming 100% on any single factor misses the full picture.
+            </p>
+        </div>
+    </section>
+
+    <!-- ========== CONCLUSION ========== -->
+    <section class="conclusion">
+        <h2>The Methodology Determines the Conclusion</h2>
+        <p>Three methods, three different answers. Same data.</p>
+
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; max-width: 1100px; margin: 3rem auto;">
+            <!-- Magnitude Weighted -->
+            <div class="method-conclusion-card" style="background: var(--bg-card); border: 2px solid var(--accent-purple); border-radius: 16px; padding: 1.5rem;">
+                <h3 style="color: var(--accent-purple); font-size: 1rem; margin-bottom: 0.5rem;">Magnitude-Weighted</h3>
+                <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem;">Proportional to MW impact</p>
+                <div style="height: 200px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden;">
+                    <div style="flex: 39; background: var(--color-queue); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">Queue 39%</div>
+                    <div style="flex: 27; background: var(--color-coal); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">Coal 27%</div>
+                    <div style="flex: 20; background: var(--color-derates); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">Derates 20%</div>
+                    <div style="flex: 14; background: var(--color-datacenter); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.75rem;">DC 14%</div>
+                </div>
+                <div style="margin-top: 1rem; text-align: center;">
+                    <span style="color: var(--accent-purple); font-weight: 600;">Largest: Queue Delays</span>
+                </div>
+            </div>
+
+            <!-- IMM Sequential -->
+            <div class="method-conclusion-card" style="background: var(--bg-card); border: 2px solid var(--accent-red); border-radius: 16px; padding: 1.5rem;">
+                <h3 style="color: var(--accent-red); font-size: 1rem; margin-bottom: 0.5rem;">IMM Sequential</h3>
+                <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem;">First factor gets 100%</p>
+                <div style="height: 200px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden;">
+                    <div style="flex: 100; background: var(--color-datacenter); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1rem;">Data Centers 100%</div>
+                </div>
+                <div style="margin-top: 1rem; text-align: center;">
+                    <span style="color: var(--accent-red); font-weight: 600;">Largest: Data Centers</span>
+                </div>
+            </div>
+
+            <!-- Shapley -->
+            <div class="method-conclusion-card" style="background: var(--bg-card); border: 2px solid var(--accent-green); border-radius: 16px; padding: 1.5rem;">
+                <h3 style="color: var(--accent-green); font-size: 1rem; margin-bottom: 0.5rem;">Shapley Values</h3>
+                <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem;">Average across orderings</p>
+                <div style="height: 200px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden;">
+                    <div style="flex: 25; background: var(--color-queue); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">Queue 25%</div>
+                    <div style="flex: 25; background: var(--color-coal); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">Coal 25%</div>
+                    <div style="flex: 25; background: var(--color-derates); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">Derates 25%</div>
+                    <div style="flex: 25; background: var(--color-datacenter); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem;">DC 25%</div>
+                </div>
+                <div style="margin-top: 1rem; text-align: center;">
+                    <span style="color: var(--accent-green); font-weight: 600;">Largest: Equal (at cap)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Legend -->
+        <div style="display: flex; justify-content: center; gap: 2rem; margin: 2rem 0; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-queue)"></div>
+                <span style="color: var(--text-secondary); font-size: 0.9rem;">Queue Delays (21,323 MW)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-coal)"></div>
+                <span style="color: var(--text-secondary); font-size: 0.9rem;">Coal Retirements (15,000 MW)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-derates)"></div>
+                <span style="color: var(--text-secondary); font-size: 0.9rem;">Thermal Derates (10,800 MW)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div style="width: 16px; height: 16px; border-radius: 4px; background: var(--color-datacenter)"></div>
+                <span style="color: var(--text-secondary); font-size: 0.9rem;">Data Centers (7,927 MW)</span>
+            </div>
+        </div>
+
+        <!-- Key insight -->
+        <div style="max-width: 700px; margin: 2rem auto; padding: 1.5rem; background: rgba(163, 113, 247, 0.1); border: 1px solid rgba(163, 113, 247, 0.3); border-radius: 12px; text-align: center;">
+            <p style="color: var(--text-primary); font-size: 1.1rem; margin-bottom: 0.5rem;">
+                <strong>Key Insight:</strong> By MW impact, <span style="color: var(--accent-purple)">Queue Delays (39%)</span> is the largest driver.
+            </p>
+            <p style="color: var(--text-secondary); font-size: 0.95rem;">
+                Data Centers (14%) is the <em>smallest</em> factor - not the villain the IMM method suggests.
+            </p>
+        </div>
+
+        <div style="max-width: 600px; margin: 2rem auto 0; padding: 1rem; background: rgba(255,255,255,0.03); border-radius: 8px; font-size: 0.85rem; color: var(--text-secondary);">
+            <strong>Methodology:</strong> All factors measured vs. 2020 baseline. Queue delays UCAP-adjusted using PJM ELCC ratings.<br>
+            <strong>Sources:</strong> IMM Scenario 88, EIA 860, PJM Interconnection Queue, NERC GADS.
+        </div>
+    </section>
+
+    <!-- Video Section -->
+    <section class="video-section" style="padding: 4rem 2rem; text-align: center; background: linear-gradient(180deg, var(--bg-dark) 0%, rgba(163, 113, 247, 0.05) 100%);">
+        <h2 style="font-size: 2rem; margin-bottom: 0.5rem; color: var(--text-primary);">Watch the 60-Second Summary</h2>
+        <p style="color: var(--text-secondary); max-width: 600px; margin: 0 auto 2rem;">
+            An animated breakdown of why attribution methodology matters.
+        </p>
+
+        <!-- Video Player -->
+        <div style="max-width: 960px; margin: 0 auto; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,0.4);">
+            <video
+                controls
+                playsinline
+                poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1920 1080'%3E%3Crect fill='%230d1117'/%3E%3Ctext x='960' y='540' text-anchor='middle' fill='%23f0f6fc' font-size='64' font-family='system-ui'%3E▶ Play Video%3C/text%3E%3C/svg%3E"
+                style="width: 100%; display: block; background: var(--bg-dark);"
+            >
+                <source src="attribution-video.mp4" type="video/mp4">
+                Your browser does not support the video tag.
+            </video>
+        </div>
+
+        <!-- Download/Share options -->
+        <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-top: 2rem;">
+            <a href="attribution-video.mp4" download="pjm-attribution-analysis.mp4"
+               style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1.5rem;
+                      background: var(--accent-purple); color: white; border-radius: 10px;
+                      text-decoration: none; font-weight: 600; font-size: 0.9rem;
+                      transition: transform 0.2s, box-shadow 0.2s;"
+               onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 8px 24px rgba(163, 113, 247, 0.3)';"
+               onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='none';">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Download Video (6.7 MB)
+            </a>
+        </div>
+
+        <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 1.5rem;">
+            1920×1080 • 80 seconds • Created with <a href="https://remotion.dev" target="_blank" style="color: var(--accent-blue); text-decoration: none;">Remotion</a>
+        </p>
+    </section>
+
+    <!-- Footer with Methodology Link -->
+    <footer style="padding: 3rem 2rem; text-align: center; border-top: 1px solid var(--border); margin-top: 2rem;">
+        <a href="methodology.html" style="display: inline-flex; align-items: center; gap: 0.75rem; padding: 1rem 2rem;
+                  background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+                  color: var(--text-primary); text-decoration: none; font-weight: 600; font-size: 1rem;
+                  transition: all 0.2s;"
+           onmouseover="this.style.borderColor='var(--accent-purple)'; this.style.color='var(--accent-purple)';"
+           onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--text-primary)';">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+                <polyline points="10 9 9 9 8 9"></polyline>
+            </svg>
+            Sources & Methodology
+        </a>
+        <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 1.5rem;">
+            Detailed documentation of data sources, calculations, and analytical framework.
+        </p>
+        <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 1rem;">
+            <a href="https://github.com/NathanDIyer/pjm-capacity-attribution" target="_blank" style="color: var(--accent-blue); text-decoration: none;">View on GitHub</a>
+        </p>
+    </footer>
+
+    <script>
+        // ========== DATA ==========
+        const totalPriceChange = 151.93;
+        const priceCap = 329.17;
+        const shapleyValue = 37.98;
+
+        // All factors measured as: "What's different in 2026/27 vs. counterfactual baseline?"
+        // Baseline = 2020 supply/demand conditions projected forward without these changes
+        // ORDERED BY MW MAGNITUDE (largest first)
+        const factors = [
+            { id: 'queue', name: 'Queue Delays', mw: 21323, color: '#a371f7', type: 'supply',
+              period: '2020-2026', desc: 'UCAP shortfall vs. expected', source: 'PJM Queue (UCAP-adjusted)' },
+            { id: 'coal', name: 'Coal Retirements', mw: 15000, color: '#6e7681', type: 'supply',
+              period: '2020-2026', desc: 'Capacity retired since 2020', source: 'EIA 860' },
+            { id: 'derates', name: 'Thermal Derates', mw: 10800, color: '#db6d28', type: 'supply',
+              period: '2020-2026', desc: 'Availability decline', source: 'NERC GADS EFORd' },
+            { id: 'datacenter', name: 'Data Centers', mw: 7927, color: '#58a6ff', type: 'load',
+              period: '2020-2026', desc: 'Load growth vs. 2020 forecast', source: 'IMM Scenario 88' }
+        ];
+
+        // Total MW shift (for magnitude-weighted attribution)
+        const totalMwShift = factors.reduce((sum, f) => sum + f.mw, 0);
+
+        // Calculate magnitude-weighted percentages
+        factors.forEach(f => {
+            f.magnitudePct = (f.mw / totalMwShift) * 100;
+            f.magnitudeAttr = (f.mw / totalMwShift) * totalPriceChange;
+        });
+
+        // Current drag order
+        let currentOrder = factors.map(f => f.id);
+
+        // Method A: first factor gets all blame (simplified demonstration)
+        // IMM ordering puts Data Centers first - that's what we're critiquing
+        const immOrdering = ['datacenter', 'coal', 'queue', 'derates'];
+
+        function calculateMethodA(order) {
+            const results = {};
+            factors.forEach(f => results[f.id] = 0);
+            if (order.length > 0) results[order[0]] = totalPriceChange;
+            return results;
+        }
+
+        // All 24 permutations
+        function permute(arr) {
+            if (arr.length <= 1) return [arr];
+            const result = [];
+            for (let i = 0; i < arr.length; i++) {
+                const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];
+                for (const perm of permute(rest)) {
+                    result.push([arr[i], ...perm]);
+                }
+            }
+            return result;
+        }
+        const allPermutations = permute(factors.map(f => f.id));
+
+        // ========== VISUALIZATION RENDERERS ==========
+        let currentStep = -1;
+
+        const visualizations = {
+            0: renderHero,
+            1: renderFactorCards,
+            2: renderMethodAFocus,
+            3: renderMethodAProblem,
+            4: renderOrderingDemo,
+            5: renderVRRCurve,
+            6: renderMagnitudeIntro,
+            7: renderMagnitudeIntro,
+            8: renderFinalComparison,
+            9: renderFinalComparison
+        };
+
+        function renderHero() {
+            const container = document.getElementById('viz-content');
+            container.innerHTML = '';
+        }
+
+        function renderComparison() {
+            const container = document.getElementById('viz-content');
+            const methodAResults = calculateMethodA(immOrdering);
+
+            container.innerHTML = `
+                <div class="comparison-container">
+                    <div class="method-card method-a">
+                        <h3>Method A</h3>
+                        <div class="method-name">Sequential Counterfactuals</div>
+                        <p class="method-desc">Remove each factor one-at-a-time</p>
+                        <div class="attribution-bars">
+                            ${factors.map(f => {
+                                const value = methodAResults[f.id];
+                                const pct = (value / totalPriceChange * 100);
+                                return `
+                                <div class="attr-row">
+                                    <div class="attr-label">${f.name}</div>
+                                    <div class="attr-bar-container">
+                                        <div class="attr-bar ${f.id}" style="width: ${pct}%">${pct > 15 ? Math.round(pct) + '%' : ''}</div>
+                                    </div>
+                                    <div class="attr-value" style="color: var(--accent-red)">$${value.toFixed(2)}</div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                    <div class="method-card method-b">
+                        <h3>Method B</h3>
+                        <div class="method-name">Shapley Values</div>
+                        <p class="method-desc">Average across all orderings</p>
+                        <div class="attribution-bars">
+                            ${factors.map(f => `
+                                <div class="attr-row">
+                                    <div class="attr-label">${f.name}</div>
+                                    <div class="attr-bar-container">
+                                        <div class="attr-bar ${f.id}" style="width: 25%">25%</div>
+                                    </div>
+                                    <div class="attr-value" style="color: var(--accent-green)">$${shapleyValue.toFixed(2)}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFactorCards() {
+            const container = document.getElementById('viz-content');
+            container.innerHTML = `
+                <div class="factor-grid">
+                    ${factors.map(f => `
+                        <div class="factor-card" style="border-left: 4px solid ${f.color}">
+                            <div class="factor-card-header">
+                                <div class="factor-card-dot" style="background: ${f.color}"></div>
+                                <h4 style="color: ${f.color}">${f.name}</h4>
+                            </div>
+                            <div class="factor-mw" style="color: ${f.type === 'load' ? 'var(--accent-red)' : 'var(--text-primary)'}">
+                                ${f.type === 'load' ? '+' : '-'}${f.mw.toLocaleString()} MW${f.id === 'queue' ? ' UCAP' : ''}
+                            </div>
+                            <div class="factor-desc">${f.desc}</div>
+                            <div style="display: flex; justify-content: space-between; margin-top: 0.5rem; font-size: 0.7rem; color: var(--text-secondary);">
+                                <span>${f.period}</span>
+                                <span style="opacity: 0.7">${f.source}</span>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function renderMethodAFocus() {
+            const container = document.getElementById('viz-content');
+            const methodAResults = calculateMethodA(immOrdering);
+
+            container.innerHTML = `
+                <div class="comparison-container">
+                    <div class="method-card method-a active">
+                        <h3>Method A</h3>
+                        <div class="method-name">Sequential Counterfactuals</div>
+                        <p class="method-desc">Remove each factor one-at-a-time</p>
+                        <div class="attribution-bars">
+                            ${factors.map(f => {
+                                const value = methodAResults[f.id];
+                                const pct = (value / totalPriceChange * 100);
+                                return `
+                                <div class="attr-row">
+                                    <div class="attr-label">${f.name}</div>
+                                    <div class="attr-bar-container">
+                                        <div class="attr-bar ${f.id}" style="width: ${pct}%">${pct > 15 ? Math.round(pct) + '%' : ''}</div>
+                                    </div>
+                                    <div class="attr-value" style="color: var(--accent-red)">$${value.toFixed(2)}</div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                    <div class="method-card method-b dimmed">
+                        <h3>Method B</h3>
+                        <div class="method-name">Shapley Values</div>
+                        <p class="method-desc">Average across all orderings</p>
+                        <div class="attribution-bars">
+                            ${factors.map(f => `
+                                <div class="attr-row">
+                                    <div class="attr-label">${f.name}</div>
+                                    <div class="attr-bar-container">
+                                        <div class="attr-bar ${f.id}" style="width: 25%">25%</div>
+                                    </div>
+                                    <div class="attr-value" style="color: var(--accent-green)">$${shapleyValue.toFixed(2)}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMethodAProblem() {
+            const container = document.getElementById('viz-content');
+            // Show two different orderings with opposite results
+            const order1 = immOrdering; // IMM puts data centers first
+            const order2 = ['queue', 'coal', 'derates', 'datacenter']; // Magnitude order
+            const results1 = calculateMethodA(order1);
+            const results2 = calculateMethodA(order2);
+
+            container.innerHTML = `
+                <div class="comparison-container">
+                    <div class="method-card method-a">
+                        <h3>IMM Ordering</h3>
+                        <div class="method-name" style="font-size: 1rem;">Data Centers First</div>
+                        <div class="attribution-bars" style="margin-top: 1rem;">
+                            ${factors.map(f => {
+                                const value = results1[f.id];
+                                const pct = (value / totalPriceChange * 100);
+                                return `
+                                <div class="attr-row">
+                                    <div class="attr-label">${f.name}</div>
+                                    <div class="attr-bar-container">
+                                        <div class="attr-bar ${f.id}" style="width: ${pct}%"></div>
+                                    </div>
+                                    <div class="attr-value" style="color: var(--accent-red)">$${value.toFixed(0)}</div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                    <div class="method-card method-a">
+                        <h3>Magnitude Ordering</h3>
+                        <div class="method-name" style="font-size: 1rem;">Queue Delays First</div>
+                        <div class="attribution-bars" style="margin-top: 1rem;">
+                            ${factors.map(f => {
+                                const value = results2[f.id];
+                                const pct = (value / totalPriceChange * 100);
+                                return `
+                                <div class="attr-row">
+                                    <div class="attr-label">${f.name}</div>
+                                    <div class="attr-bar-container">
+                                        <div class="attr-bar ${f.id}" style="width: ${pct}%"></div>
+                                    </div>
+                                    <div class="attr-value" style="color: var(--accent-red)">$${value.toFixed(0)}</div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>
+                <div style="text-align: center; margin-top: 1.5rem; padding: 1rem; background: rgba(248, 81, 73, 0.1); border-radius: 8px; max-width: 600px; margin-left: auto; margin-right: auto;">
+                    <span style="color: var(--accent-red); font-weight: 600;">Same data, opposite conclusions.</span>
+                </div>
+            `;
+        }
+
+        // Track which factor is selected as "first"
+        let selectedFirstFactor = 'datacenter'; // Default to IMM's choice
+
+        function renderOrderingDemo() {
+            const container = document.getElementById('viz-content');
+            const selectedFactor = factors.find(f => f.id === selectedFirstFactor);
+
+            container.innerHTML = `
+                <div class="ordering-demo">
+                    <div class="ordering-demo-header">
+                        <h3>Which factor do you analyze first?</h3>
+                        <p style="color: var(--text-secondary)">Click to select - whichever you pick gets <span style="color: var(--accent-red)">100% of the blame</span></p>
+                    </div>
+                    <div class="factor-buttons" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-bottom: 2rem;">
+                        ${factors.map(f => `
+                            <button class="factor-btn ${f.id === selectedFirstFactor ? 'selected' : ''}"
+                                    data-id="${f.id}"
+                                    style="
+                                        background: ${f.id === selectedFirstFactor ? f.color + '22' : 'var(--bg-card)'};
+                                        border: 2px solid ${f.id === selectedFirstFactor ? f.color : 'var(--border)'};
+                                        border-radius: 12px;
+                                        padding: 1rem;
+                                        cursor: pointer;
+                                        text-align: left;
+                                        transition: all 0.2s ease;
+                                    ">
+                                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
+                                    <div style="width: 12px; height: 12px; border-radius: 50%; background: ${f.color}"></div>
+                                    <span style="font-weight: 600; color: ${f.id === selectedFirstFactor ? f.color : 'var(--text-primary)'}">${f.name}</span>
+                                </div>
+                                <div style="font-size: 0.85rem; color: var(--text-secondary)">
+                                    ${f.type === 'load' ? '+' : '-'}${f.mw.toLocaleString()} MW
+                                </div>
+                            </button>
+                        `).join('')}
+                    </div>
+
+                    <div class="result-card" style="
+                        background: var(--bg-card);
+                        border: 2px solid ${selectedFactor.color};
+                        border-radius: 16px;
+                        padding: 2rem;
+                        text-align: center;
+                    ">
+                        <div style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
+                            According to sequential counterfactuals:
+                        </div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: ${selectedFactor.color}; margin-bottom: 0.5rem;">
+                            "${selectedFactor.name}" caused
+                        </div>
+                        <div style="font-size: 4rem; font-weight: 800; color: var(--accent-red);">
+                            100%
+                        </div>
+                        <div style="font-size: 1.1rem; color: var(--text-secondary);">
+                            of the $152/MW-day price increase
+                        </div>
+                        <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-secondary);">
+                            All other factors: <span style="color: var(--accent-green)">$0.00</span>
+                        </div>
+                    </div>
+
+                    <div style="text-align: center; margin-top: 1.5rem; padding: 1rem; background: rgba(248, 81, 73, 0.1); border-radius: 8px;">
+                        <span style="color: var(--accent-red);">Click a different factor - it will also show 100%.</span><br>
+                        <span style="color: var(--text-secondary); font-size: 0.9rem;">The "answer" is arbitrary.</span>
+                    </div>
+                </div>
+            `;
+
+            // Add click handlers
+            container.querySelectorAll('.factor-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    selectedFirstFactor = btn.dataset.id;
+                    renderOrderingDemo();
+                });
+                btn.addEventListener('mouseenter', () => {
+                    if (btn.dataset.id !== selectedFirstFactor) {
+                        btn.style.borderColor = 'var(--text-secondary)';
+                    }
+                });
+                btn.addEventListener('mouseleave', () => {
+                    if (btn.dataset.id !== selectedFirstFactor) {
+                        btn.style.borderColor = 'var(--border)';
+                    }
+                });
+            });
+        }
+
+        function renderVRRCurve() {
+            const container = document.getElementById('viz-content');
+            container.innerHTML = `
+                <div class="vrr-container">
+                    <div class="vrr-chart">
+                        <svg id="vrr-svg"></svg>
+                    </div>
+                    <div style="text-align: center; margin-top: 1rem;">
+                        <div style="margin-bottom: 1rem;">
+                            <span style="color: var(--text-secondary); font-size: 0.85rem; margin-right: 0.75rem;">Remove first:</span>
+                            <div id="factor-selector" style="display: inline-flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+                                <button class="factor-btn active" data-factor="datacenter" data-mw="7927" data-color="#58a6ff" style="
+                                    background: rgba(88, 166, 255, 0.15);
+                                    color: #58a6ff;
+                                    border: 1px solid #58a6ff;
+                                    padding: 0.4rem 0.75rem;
+                                    border-radius: 6px;
+                                    font-size: 0.8rem;
+                                    font-weight: 600;
+                                    cursor: pointer;
+                                ">Data Centers (7.9k MW)</button>
+                                <button class="factor-btn" data-factor="coal" data-mw="15000" data-color="#6e7681" style="
+                                    background: transparent;
+                                    color: var(--text-secondary);
+                                    border: 1px solid var(--border);
+                                    padding: 0.4rem 0.75rem;
+                                    border-radius: 6px;
+                                    font-size: 0.8rem;
+                                    font-weight: 500;
+                                    cursor: pointer;
+                                ">Coal Retirements (15k MW)</button>
+                                <button class="factor-btn" data-factor="derates" data-mw="10800" data-color="#db6d28" style="
+                                    background: transparent;
+                                    color: var(--text-secondary);
+                                    border: 1px solid var(--border);
+                                    padding: 0.4rem 0.75rem;
+                                    border-radius: 6px;
+                                    font-size: 0.8rem;
+                                    font-weight: 500;
+                                    cursor: pointer;
+                                ">Thermal Derates (10.8k MW)</button>
+                                <button class="factor-btn" data-factor="queue" data-mw="21323" data-color="#a371f7" style="
+                                    background: transparent;
+                                    color: var(--text-secondary);
+                                    border: 1px solid var(--border);
+                                    padding: 0.4rem 0.75rem;
+                                    border-radius: 6px;
+                                    font-size: 0.8rem;
+                                    font-weight: 500;
+                                    cursor: pointer;
+                                ">Queue Delays (21.3k MW)</button>
+                            </div>
+                        </div>
+                        <button id="animate-btn" style="
+                            background: var(--accent-blue);
+                            color: white;
+                            border: none;
+                            padding: 0.75rem 1.5rem;
+                            border-radius: 8px;
+                            font-size: 0.9rem;
+                            font-weight: 600;
+                            cursor: pointer;
+                            transition: all 0.2s ease;
+                        ">▶ Remove Factor</button>
+                        <div id="price-readout" style="margin-top: 1rem; font-size: 1.25rem; color: var(--text-secondary); min-height: 2rem;"></div>
+                    </div>
+                </div>
+            `;
+
+            const svg = d3.select('#vrr-svg');
+            const containerWidth = document.querySelector('.vrr-chart').clientWidth - 48;
+            const width = Math.min(containerWidth, 800);
+            const height = 380;
+            const margin = { top: 30, right: 30, bottom: 50, left: 70 };
+            const innerWidth = width - margin.left - margin.right;
+            const innerHeight = height - margin.top - margin.bottom;
+
+            svg.attr('width', width)
+               .attr('height', height)
+               .attr('viewBox', `0 0 ${width} ${height}`);
+
+            const g = svg.append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            // VRR curve parameters - actual 2026/27 BRA values
+            const reliabilityReq = 134520;  // Adjusted RR (UCAP MW)
+            const netCone = 212.14;         // RTO Net CONE ($/MW-day)
+            const priceFloorVal = 177.24;
+
+            // X-axis: Reserve margin (% relative to reliability requirement)
+            // -6% = 6% deficit (tight), 0% = at requirement, +5% = 5% surplus
+            // VRR curve defined by margin percentages:
+            const vrrPoints = [
+                { margin: -6, price: priceCap },      // Deep deficit - at cap
+                { margin: -3, price: priceCap },      // Still at cap
+                { margin: 0, price: netCone },        // At requirement = Net CONE
+                { margin: 3, price: priceFloorVal },  // Surplus - floor kicks in
+                { margin: 5, price: priceFloorVal }   // More surplus - stays at floor
+            ];
+
+            // Convert margin % to capacity MW (for internal calculations)
+            function marginToCapacity(marginPct) {
+                return reliabilityReq * (1 + marginPct / 100);
+            }
+
+            // X scale: margin percentage (-8% to +8%)
+            const xScale = d3.scaleLinear()
+                .domain([-8, 8])
+                .range([0, innerWidth]);
+
+            const yScale = d3.scaleLinear()
+                .domain([0, 380])
+                .range([innerHeight, 0]);
+
+            // Function to get price at any margin (interpolate along curve)
+            function getPriceAtMargin(marginPct) {
+                for (let i = 0; i < vrrPoints.length - 1; i++) {
+                    if (marginPct >= vrrPoints[i].margin && marginPct <= vrrPoints[i+1].margin) {
+                        const t = (marginPct - vrrPoints[i].margin) / (vrrPoints[i+1].margin - vrrPoints[i].margin);
+                        return vrrPoints[i].price + t * (vrrPoints[i+1].price - vrrPoints[i].price);
+                    }
+                }
+                if (marginPct < vrrPoints[0].margin) return vrrPoints[0].price;
+                return vrrPoints[vrrPoints.length - 1].price;
+            }
+
+            // Convert MW shift to margin change
+            function mwToMarginChange(mw) {
+                return (mw / reliabilityReq) * 100;
+            }
+
+            // Deficit zone (left of 0)
+            g.append('rect')
+                .attr('x', 0)
+                .attr('y', 0)
+                .attr('width', xScale(0))
+                .attr('height', innerHeight)
+                .attr('fill', 'rgba(248, 81, 73, 0.05)');
+
+            // Surplus zone (right of 0)
+            g.append('rect')
+                .attr('x', xScale(0))
+                .attr('y', 0)
+                .attr('width', innerWidth - xScale(0))
+                .attr('height', innerHeight)
+                .attr('fill', 'rgba(63, 185, 80, 0.03)');
+
+            // Vertical line at 0% (reliability requirement)
+            g.append('line')
+                .attr('x1', xScale(0))
+                .attr('x2', xScale(0))
+                .attr('y1', 0)
+                .attr('y2', innerHeight)
+                .attr('stroke', 'rgba(255,255,255,0.2)')
+                .attr('stroke-width', 2)
+                .attr('stroke-dasharray', '4,4');
+
+            g.append('text')
+                .attr('x', xScale(0))
+                .attr('y', -8)
+                .attr('text-anchor', 'middle')
+                .attr('fill', 'var(--text-secondary)')
+                .attr('font-size', '11px')
+                .text('Reliability Req.');
+
+            // Grid lines
+            const yTicks = [100, 200, 300];
+            yTicks.forEach(tick => {
+                g.append('line')
+                    .attr('x1', 0)
+                    .attr('x2', innerWidth)
+                    .attr('y1', yScale(tick))
+                    .attr('y2', yScale(tick))
+                    .attr('stroke', 'rgba(255,255,255,0.05)')
+                    .attr('stroke-width', 1);
+            });
+
+            // Price cap line
+            g.append('line')
+                .attr('x1', 0)
+                .attr('x2', innerWidth)
+                .attr('y1', yScale(priceCap))
+                .attr('y2', yScale(priceCap))
+                .attr('stroke', '#f85149')
+                .attr('stroke-width', 2)
+                .attr('stroke-dasharray', '6,4');
+
+            g.append('text')
+                .attr('x', innerWidth - 8)
+                .attr('y', yScale(priceCap) - 8)
+                .attr('text-anchor', 'end')
+                .attr('fill', '#f85149')
+                .attr('font-size', '12px')
+                .attr('font-weight', '600')
+                .text('Price Cap: $329.17');
+
+            // Price floor line at $177.24 (FERC-approved floor for 2026/27 BRA)
+            const priceFloor = 177.24;
+            g.append('line')
+                .attr('x1', 0)
+                .attr('x2', innerWidth)
+                .attr('y1', yScale(priceFloor))
+                .attr('y2', yScale(priceFloor))
+                .attr('stroke', '#3fb950')
+                .attr('stroke-width', 2)
+                .attr('stroke-dasharray', '6,4');
+
+            g.append('text')
+                .attr('x', innerWidth - 8)
+                .attr('y', yScale(priceFloor) + 16)
+                .attr('text-anchor', 'end')
+                .attr('fill', '#3fb950')
+                .attr('font-size', '12px')
+                .attr('font-weight', '600')
+                .text('Price Floor: $177.24');
+
+            // VRR demand curve
+            const line = d3.line()
+                .x(d => xScale(d.margin))
+                .y(d => yScale(d.price))
+                .curve(d3.curveMonotoneX);
+
+            g.append('path')
+                .datum(vrrPoints)
+                .attr('fill', 'none')
+                .attr('stroke', '#58a6ff')
+                .attr('stroke-width', 3)
+                .attr('d', line);
+
+            // Starting position: -4% margin (deficit, at cap)
+            const startMargin = -4;
+
+            // Factor definitions
+            const factorData = {
+                datacenter: { name: 'Data Centers', mw: 7927, color: '#58a6ff' },
+                coal: { name: 'Coal Retirements', mw: 15000, color: '#6e7681' },
+                derates: { name: 'Thermal Derates', mw: 10800, color: '#db6d28' },
+                queue: { name: 'Queue Delays', mw: 21323, color: '#a371f7' }
+            };
+
+            let selectedFactor = 'datacenter';
+
+            // Animated market point
+            const marketDot = g.append('circle')
+                .attr('cx', xScale(startMargin))
+                .attr('cy', yScale(priceCap))
+                .attr('r', 12)
+                .attr('fill', '#f85149')
+                .attr('stroke', 'white')
+                .attr('stroke-width', 3);
+
+            // Label that follows the dot
+            const dotLabel = g.append('text')
+                .attr('x', xScale(startMargin))
+                .attr('y', yScale(priceCap) - 20)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#f0f6fc')
+                .attr('font-size', '12px')
+                .attr('font-weight', '600')
+                .text('$329 (deficit)');
+
+            // Trail line showing the vertical price drop (starts hidden)
+            const trailLine = g.append('line')
+                .attr('x1', xScale(startMargin))
+                .attr('y1', yScale(priceCap))
+                .attr('x2', xScale(startMargin))
+                .attr('y2', yScale(priceCap))
+                .attr('stroke', '#3fb950')
+                .attr('stroke-width', 3)
+                .attr('stroke-dasharray', '6,4')
+                .attr('opacity', 0);
+
+            // Axes
+            const xAxis = d3.axisBottom(xScale)
+                .tickFormat(d => (d > 0 ? '+' : '') + d + '%')
+                .tickValues([-6, -3, 0, 3, 6]);
+
+            const yAxis = d3.axisLeft(yScale)
+                .tickFormat(d => '$' + d)
+                .ticks(5);
+
+            g.append('g')
+                .attr('class', 'axis')
+                .attr('transform', `translate(0,${innerHeight})`)
+                .call(xAxis);
+
+            g.append('g')
+                .attr('class', 'axis')
+                .call(yAxis);
+
+            // Axis labels
+            g.append('text')
+                .attr('class', 'axis-label')
+                .attr('x', innerWidth / 2)
+                .attr('y', innerHeight + 42)
+                .attr('text-anchor', 'middle')
+                .text('Reserve Margin (% vs Reliability Requirement)');
+
+            // Deficit/Surplus labels
+            g.append('text')
+                .attr('x', xScale(-6))
+                .attr('y', innerHeight + 58)
+                .attr('text-anchor', 'start')
+                .attr('fill', '#f85149')
+                .attr('font-size', '10px')
+                .text('← Deficit (tight)');
+
+            g.append('text')
+                .attr('x', xScale(6))
+                .attr('y', innerHeight + 58)
+                .attr('text-anchor', 'end')
+                .attr('fill', '#3fb950')
+                .attr('font-size', '10px')
+                .text('Surplus (comfortable) →');
+
+            g.append('text')
+                .attr('class', 'axis-label')
+                .attr('transform', 'rotate(-90)')
+                .attr('x', -innerHeight / 2)
+                .attr('y', -50)
+                .attr('text-anchor', 'middle')
+                .text('Price ($/MW-day)');
+
+            // Animation
+            let isAnimating = false;
+            const btn = document.getElementById('animate-btn');
+            const readout = document.getElementById('price-readout');
+
+            // Factor selector buttons
+            const factorBtns = document.querySelectorAll('.factor-btn');
+            factorBtns.forEach(factorBtn => {
+                factorBtn.addEventListener('click', () => {
+                    if (isAnimating) return;
+                    factorBtns.forEach(b => {
+                        b.classList.remove('active');
+                        b.style.background = 'transparent';
+                        b.style.color = 'var(--text-secondary)';
+                        b.style.borderColor = 'var(--border)';
+                    });
+                    factorBtn.classList.add('active');
+                    const color = factorBtn.dataset.color;
+                    factorBtn.style.background = color + '25';
+                    factorBtn.style.color = color;
+                    factorBtn.style.borderColor = color;
+                    selectedFactor = factorBtn.dataset.factor;
+                });
+            });
+
+            function runAnimation() {
+                if (isAnimating) return;
+                isAnimating = true;
+                btn.disabled = true;
+                btn.style.opacity = '0.5';
+                btn.textContent = 'Removing...';
+
+                const factor = factorData[selectedFactor];
+                // Convert MW to margin change
+                const marginChange = mwToMarginChange(factor.mw);
+                const endMargin = startMargin + marginChange;
+                const endPrice = getPriceAtMargin(endMargin);
+
+                // Show trail
+                trailLine.attr('opacity', 1);
+
+                // Animate over 2 seconds
+                const duration = 2000;
+                const startTime = Date.now();
+
+                function animate() {
+                    const elapsed = Date.now() - startTime;
+                    const t = Math.min(elapsed / duration, 1);
+
+                    // Ease out cubic
+                    const eased = 1 - Math.pow(1 - t, 3);
+
+                    const currentMargin = startMargin + (endMargin - startMargin) * eased;
+                    const currentPrice = getPriceAtMargin(currentMargin);
+
+                    marketDot
+                        .attr('cx', xScale(currentMargin))
+                        .attr('cy', yScale(currentPrice))
+                        .attr('fill', t < 1 ? '#d29922' : factor.color);
+
+                    dotLabel
+                        .attr('x', xScale(currentMargin))
+                        .attr('y', yScale(currentPrice) - 20)
+                        .text('$' + Math.round(currentPrice));
+
+                    // Vertical line from cap down to current price
+                    trailLine
+                        .attr('x1', xScale(currentMargin))
+                        .attr('x2', xScale(currentMargin))
+                        .attr('y1', yScale(priceCap))
+                        .attr('y2', yScale(currentPrice))
+                        .attr('stroke', factor.color);
+
+                    const priceDrop = priceCap - currentPrice;
+                    const marginShift = currentMargin - startMargin;
+                    readout.innerHTML = `
+                        <span style="color: ${factor.color}">+${marginShift.toFixed(1)}% margin</span> (+${Math.round(factor.mw * (marginShift / marginChange)).toLocaleString()} MW)
+                        → Price: <span style="color: ${currentPrice < priceCap ? 'var(--accent-green)' : 'var(--accent-red)'}">$${Math.round(currentPrice)}</span>
+                        ${priceDrop > 1 ? `<span style="color: var(--accent-green)"> (-$${Math.round(priceDrop)})</span>` : ''}
+                    `;
+
+                    if (t < 1) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        // Done
+                        readout.innerHTML = `
+                            <div style="color: ${factor.color}; font-weight: 600;">
+                                Removing ${factor.name} (+${marginChange.toFixed(1)}% margin) → Price drops $${Math.round(priceCap - endPrice)}
+                            </div>
+                            <div style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 0.5rem;">
+                                The first factor analyzed gets <span style="color: var(--accent-red)">100% of the blame</span>
+                            </div>
+                        `;
+                        btn.textContent = '↺ Reset';
+                        btn.style.opacity = '1';
+                        btn.disabled = false;
+                    }
+                }
+
+                requestAnimationFrame(animate);
+            }
+
+            btn.addEventListener('click', () => {
+                if (btn.textContent.includes('Reset')) {
+                    // Reset
+                    marketDot
+                        .attr('cx', xScale(startMargin))
+                        .attr('cy', yScale(priceCap))
+                        .attr('fill', '#f85149');
+                    dotLabel
+                        .attr('x', xScale(startMargin))
+                        .attr('y', yScale(priceCap) - 20)
+                        .text('$329 (deficit)');
+                    trailLine
+                        .attr('x1', xScale(startMargin))
+                        .attr('x2', xScale(startMargin))
+                        .attr('y1', yScale(priceCap))
+                        .attr('y2', yScale(priceCap))
+                        .attr('opacity', 0);
+                    readout.innerHTML = '';
+                    btn.textContent = '▶ Remove Factor';
+                    isAnimating = false;
+                } else {
+                    runAnimation();
+                }
+            });
+        }
+
+        function renderMagnitudeIntro() {
+            const container = document.getElementById('viz-content');
+            container.innerHTML = `
+                <div style="max-width: 700px; margin: 0 auto; text-align: center;">
+                    <h3 style="color: var(--text-secondary); margin-bottom: 2rem;">Total Supply-Demand Shift</h3>
+                    <div style="font-size: 4rem; font-weight: 800; color: var(--accent-purple); margin-bottom: 0.5rem;">
+                        ${totalMwShift.toLocaleString()} MW
+                    </div>
+                    <div style="color: var(--text-secondary); margin-bottom: 1.5rem;">combined impact (all factors, 2020-2026)</div>
+
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+                        ${factors.map(f => `
+                            <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; border-top: 3px solid ${f.color};">
+                                <div style="font-size: 1.5rem; font-weight: 700; color: ${f.color};">${Math.round(f.magnitudePct)}%</div>
+                                <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.25rem;">${f.name}</div>
+                                <div style="font-size: 0.75rem; color: var(--text-secondary); opacity: 0.7;">${f.mw.toLocaleString()} MW</div>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <!-- Assumptions Dropdown -->
+                    <details style="text-align: left; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; margin-top: 1rem;">
+                        <summary style="padding: 0.75rem 1rem; cursor: pointer; color: var(--text-secondary); font-size: 0.8rem; user-select: none;">
+                            Data Sources & Assumptions
+                        </summary>
+                        <div style="padding: 0.75rem 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-secondary); line-height: 1.6;">
+                            <div style="margin-bottom: 1rem;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                                    <div style="width: 8px; height: 8px; border-radius: 50%; background: var(--color-queue);"></div>
+                                    <strong style="color: var(--text-primary);">Queue Delays (21,323 MW UCAP)</strong>
+                                    <span style="background: rgba(163, 113, 247, 0.2); color: var(--accent-purple); padding: 2px 6px; border-radius: 4px; font-size: 0.65rem;">CALCULATED</span>
+                                </div>
+                                <div style="margin-left: 1rem;">
+                                    Source: PJM Interconnection Queue (2024), UCAP-adjusted<br>
+                                    Method: Projects expected for 2026/27 delivery that remain delayed, weighted by ELCC (solar 11%, wind 41%, storage 50%, gas 70%)<br>
+                                    Note: Raw queue is 295 GW nameplate; UCAP value is ~90 GW after ELCC adjustment
+                                </div>
+                            </div>
+                            <div style="margin-bottom: 1rem;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                                    <div style="width: 8px; height: 8px; border-radius: 50%; background: var(--color-coal);"></div>
+                                    <strong style="color: var(--text-primary);">Coal Retirements (15,000 MW)</strong>
+                                    <span style="background: rgba(210, 153, 34, 0.2); color: var(--accent-yellow); padding: 2px 6px; border-radius: 4px; font-size: 0.65rem;">ESTIMATE</span>
+                                </div>
+                                <div style="margin-left: 1rem;">
+                                    Source: EIA 860 retirement schedules, PJM-filtered estimate<br>
+                                    Period: 2020-2026 retirements in PJM footprint<br>
+                                    Note: Approximate; national coal retirements were ~23 GW 2020-2024, PJM share estimated at ~65%
+                                </div>
+                            </div>
+                            <div style="margin-bottom: 1rem;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                                    <div style="width: 8px; height: 8px; border-radius: 50%; background: var(--color-derates);"></div>
+                                    <strong style="color: var(--text-primary);">Thermal Derates (10,800 MW)</strong>
+                                    <span style="background: rgba(219, 109, 40, 0.2); color: var(--accent-orange); padding: 2px 6px; border-radius: 4px; font-size: 0.65rem;">POST-ELLIOTT</span>
+                                </div>
+                                <div style="margin-left: 1rem;">
+                                    Source: NERC GADS EFORd data, PJM performance assessments<br>
+                                    Context: Winter Storm Elliott (Dec 2022) forced ~46 GW offline, revealing thermal fleet less reliable than credited<br>
+                                    Calculation: 180 GW thermal fleet × 6% revised derate factor = 10,800 MW reduced accreditation
+                                </div>
+                            </div>
+                            <div>
+                                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                                    <div style="width: 8px; height: 8px; border-radius: 50%; background: var(--color-datacenter);"></div>
+                                    <strong style="color: var(--text-primary);">Data Centers (7,927 MW)</strong>
+                                    <span style="background: rgba(63, 185, 80, 0.2); color: var(--accent-green); padding: 2px 6px; border-radius: 4px; font-size: 0.65rem;">VERIFIED</span>
+                                </div>
+                                <div style="margin-left: 1rem;">
+                                    Source: IMM State of the Market Report, Scenario 88<br>
+                                    Period: Load growth vs. 2020 forecast baseline<br>
+                                    Note: Direct citation from Independent Market Monitor's published analysis
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            `;
+        }
+
+        function renderPermutations() {
+            const container = document.getElementById('viz-content');
+
+            // For each permutation, determine if datacenter is first
+            const permResults = allPermutations.map(perm => ({
+                order: perm,
+                dcFirst: perm[0] === 'datacenter',
+                dcCredit: perm[0] === 'datacenter' ? totalPriceChange : 0
+            }));
+
+            const dcFirstCount = permResults.filter(p => p.dcFirst).length;
+            const avgCredit = permResults.reduce((sum, p) => sum + p.dcCredit, 0) / permResults.length;
+
+            container.innerHTML = `
+                <div class="permutation-container">
+                    <div class="perm-header">
+                        <h3>All 24 Orderings for <span class="focus-factor">Data Centers</span></h3>
+                    </div>
+                    <div class="perm-grid">
+                        ${permResults.map(p => `
+                            <div class="perm-cell ${p.dcFirst ? 'has-credit' : ''}">
+                                <div class="order-dots">
+                                    ${p.order.map(id => {
+                                        const f = factors.find(f => f.id === id);
+                                        return `<div class="mini-dot" style="background: ${f.color}"></div>`;
+                                    }).join('')}
+                                </div>
+                                <div class="perm-value">$${p.dcCredit.toFixed(0)}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="shapley-result">
+                        <div class="label">Shapley Value Calculation</div>
+                        <div class="formula">(${dcFirstCount} orderings x $152) + (${24 - dcFirstCount} orderings x $0) / 24</div>
+                        <div class="result">$${avgCredit.toFixed(2)}</div>
+                        <div class="result-note">Equal share for each factor</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFinalComparison() {
+            const container = document.getElementById('viz-content');
+            container.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 900px; margin: 0 auto;">
+                    <!-- Magnitude Weighted -->
+                    <div style="background: var(--bg-card); border: 2px solid var(--accent-purple); border-radius: 12px; padding: 1.25rem;">
+                        <h4 style="color: var(--accent-purple); font-size: 0.9rem; margin-bottom: 0.25rem;">Magnitude</h4>
+                        <p style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 1rem;">By MW impact</p>
+                        <div style="height: 180px; display: flex; flex-direction: column; border-radius: 6px; overflow: hidden;">
+                            <div style="flex: 39; background: var(--color-queue); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.8rem;">39%</div>
+                            <div style="flex: 27; background: var(--color-coal); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.8rem;">27%</div>
+                            <div style="flex: 20; background: var(--color-derates); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.75rem;">20%</div>
+                            <div style="flex: 14; background: var(--color-datacenter); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.7rem;">14%</div>
+                        </div>
+                        <div style="margin-top: 0.75rem; text-align: center; font-size: 0.8rem;">
+                            <span style="color: var(--accent-purple);">Winner: Queue</span>
+                        </div>
+                    </div>
+
+                    <!-- IMM Sequential -->
+                    <div style="background: var(--bg-card); border: 2px solid var(--accent-red); border-radius: 12px; padding: 1.25rem;">
+                        <h4 style="color: var(--accent-red); font-size: 0.9rem; margin-bottom: 0.25rem;">IMM Method</h4>
+                        <p style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 1rem;">First = 100%</p>
+                        <div style="height: 180px; display: flex; flex-direction: column; border-radius: 6px; overflow: hidden;">
+                            <div style="flex: 100; background: var(--color-datacenter); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1rem;">100%</div>
+                        </div>
+                        <div style="margin-top: 0.75rem; text-align: center; font-size: 0.8rem;">
+                            <span style="color: var(--accent-red);">Winner: Data Centers</span>
+                        </div>
+                    </div>
+
+                    <!-- Shapley -->
+                    <div style="background: var(--bg-card); border: 2px solid var(--accent-green); border-radius: 12px; padding: 1.25rem;">
+                        <h4 style="color: var(--accent-green); font-size: 0.9rem; margin-bottom: 0.25rem;">Shapley</h4>
+                        <p style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 1rem;">Avg all orderings</p>
+                        <div style="height: 180px; display: flex; flex-direction: column; border-radius: 6px; overflow: hidden;">
+                            <div style="flex: 25; background: var(--color-queue); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.8rem;">25%</div>
+                            <div style="flex: 25; background: var(--color-coal); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.8rem;">25%</div>
+                            <div style="flex: 25; background: var(--color-derates); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.8rem;">25%</div>
+                            <div style="flex: 25; background: var(--color-datacenter); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.8rem;">25%</div>
+                        </div>
+                        <div style="margin-top: 0.75rem; text-align: center; font-size: 0.8rem;">
+                            <span style="color: var(--accent-green);">Winner: Tie</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="text-align: center; margin-top: 1.5rem; padding: 1rem; background: rgba(163, 113, 247, 0.1); border-radius: 8px; max-width: 600px; margin-left: auto; margin-right: auto;">
+                    <span style="color: var(--accent-purple); font-weight: 600;">Same data. Three different "answers."</span>
+                </div>
+            `;
+        }
+
+        // ========== SCROLL HANDLING ==========
+        function handleScroll() {
+            const sections = document.querySelectorAll('.scroll-section');
+            const viewportHeight = window.innerHeight;
+            const viewportCenter = viewportHeight * 0.45;
+
+            let closestSection = 0;
+            let closestDistance = Infinity;
+
+            sections.forEach((section) => {
+                const rect = section.getBoundingClientRect();
+                const sectionCenter = rect.top + rect.height / 2;
+                const distance = Math.abs(sectionCenter - viewportCenter);
+
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    closestSection = parseInt(section.dataset.step);
+                }
+            });
+
+            if (closestSection !== currentStep) {
+                currentStep = closestSection;
+                updateVisualization(currentStep);
+            }
+        }
+
+        function updateVisualization(step) {
+            const renderFn = visualizations[step];
+            if (renderFn) {
+                const vizContent = document.getElementById('viz-content');
+                vizContent.style.opacity = '0';
+                setTimeout(() => {
+                    renderFn();
+                    vizContent.style.opacity = '1';
+                }, 150);
+            }
+        }
+
+        // ========== DEEP DIVE CHARTS ==========
+
+        function renderDeepDiveCharts() {
+            renderQueueChart();
+            renderCoalChart();
+            renderDeratesChart();
+            renderDatacenterChart();
+        }
+
+        function renderQueueChart() {
+            const svg = d3.select('#queue-chart');
+            svg.selectAll('*').remove();
+
+            const width = 800, height = 300;
+            const margin = { top: 40, right: 60, bottom: 50, left: 60 };
+            const innerW = width - margin.left - margin.right;
+            const innerH = height - margin.top - margin.bottom;
+
+            // Queue backlog data - UCAP adjusted (nameplate * ~32% avg ELCC for renewable-heavy queue)
+            // Completion rate = completed/queued showing declining throughput
+            const data = [
+                { year: 2018, ucap: 26, pctCompleted: 10 },   // 80 GW nameplate
+                { year: 2019, ucap: 30, pctCompleted: 10.5 }, // 95 GW nameplate
+                { year: 2020, ucap: 38, pctCompleted: 10 },   // 120 GW nameplate
+                { year: 2021, ucap: 51, pctCompleted: 8.8 },  // 160 GW nameplate
+                { year: 2022, ucap: 64, pctCompleted: 6 },    // 200 GW nameplate
+                { year: 2023, ucap: 80, pctCompleted: 6 },    // 250 GW nameplate
+                { year: 2024, ucap: 90, pctCompleted: 6.4 },  // 280 GW nameplate
+            ];
+
+            const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+            const x = d3.scaleBand().domain(data.map(d => d.year)).range([0, innerW]).padding(0.3);
+            const yLeft = d3.scaleLinear().domain([0, 100]).range([innerH, 0]);  // UCAP GW
+            const yRight = d3.scaleLinear().domain([0, 15]).range([innerH, 0]);  // % completed
+
+            // Bars - UCAP queued
+            g.selectAll('.bar-queued')
+                .data(data)
+                .join('rect')
+                .attr('class', 'bar-queued')
+                .attr('x', d => x(d.year))
+                .attr('y', d => yLeft(d.ucap))
+                .attr('width', x.bandwidth())
+                .attr('height', d => innerH - yLeft(d.ucap))
+                .attr('fill', '#a371f7')
+                .attr('opacity', 0.8);
+
+            // Line - % completed (secondary axis)
+            const line = d3.line().x(d => x(d.year) + x.bandwidth() / 2).y(d => yRight(d.pctCompleted));
+            g.append('path')
+                .datum(data)
+                .attr('fill', 'none')
+                .attr('stroke', '#3fb950')
+                .attr('stroke-width', 3)
+                .attr('d', line);
+
+            // Dots for % completed
+            g.selectAll('.dot-completed')
+                .data(data)
+                .join('circle')
+                .attr('cx', d => x(d.year) + x.bandwidth() / 2)
+                .attr('cy', d => yRight(d.pctCompleted))
+                .attr('r', 5)
+                .attr('fill', '#3fb950');
+
+            // Left axis (UCAP)
+            g.append('g')
+                .attr('transform', `translate(0,${innerH})`)
+                .call(d3.axisBottom(x))
+                .selectAll('text').attr('fill', '#8b949e');
+            g.append('g')
+                .call(d3.axisLeft(yLeft).ticks(5).tickFormat(d => d + ' GW'))
+                .selectAll('text').attr('fill', '#8b949e');
+
+            // Right axis (% completed)
+            g.append('g')
+                .attr('transform', `translate(${innerW},0)`)
+                .call(d3.axisRight(yRight).ticks(5).tickFormat(d => d + '%'))
+                .selectAll('text').attr('fill', '#3fb950');
+
+            // Legend
+            svg.append('text').attr('x', margin.left + 10).attr('y', 25).attr('fill', '#a371f7').attr('font-size', 12).text('● Queue Backlog (UCAP GW)');
+            svg.append('text').attr('x', margin.left + 180).attr('y', 25).attr('fill', '#3fb950').attr('font-size', 12).text('● Completion Rate (%)');
+
+            // Title
+            svg.append('text').attr('x', width / 2).attr('y', 12).attr('text-anchor', 'middle').attr('fill', '#f0f6fc').attr('font-size', 14).attr('font-weight', 600)
+                .text('PJM Interconnection Queue: Backlog Growing Faster Than Completions');
+        }
+
+        function renderCoalChart() {
+            const svg = d3.select('#coal-chart');
+            svg.selectAll('*').remove();
+
+            const width = 800, height = 300;
+            const margin = { top: 40, right: 30, bottom: 50, left: 60 };
+            const innerW = width - margin.left - margin.right;
+            const innerH = height - margin.top - margin.bottom;
+
+            // Coal capacity data (approximate)
+            const data = [
+                { year: 2010, capacity: 70 },
+                { year: 2012, capacity: 68 },
+                { year: 2014, capacity: 62 },
+                { year: 2016, capacity: 58 },
+                { year: 2018, capacity: 52 },
+                { year: 2020, capacity: 48 },
+                { year: 2022, capacity: 44 },
+                { year: 2024, capacity: 42 },
+                { year: 2026, capacity: 40 },
+            ];
+
+            const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+            const x = d3.scaleLinear().domain([2010, 2026]).range([0, innerW]);
+            const y = d3.scaleLinear().domain([0, 80]).range([innerH, 0]);
+
+            // Area
+            const area = d3.area().x(d => x(d.year)).y0(innerH).y1(d => y(d.capacity)).curve(d3.curveMonotoneX);
+            g.append('path').datum(data).attr('fill', 'rgba(110, 118, 129, 0.3)').attr('d', area);
+
+            // Line
+            const line = d3.line().x(d => x(d.year)).y(d => y(d.capacity)).curve(d3.curveMonotoneX);
+            g.append('path').datum(data).attr('fill', 'none').attr('stroke', '#6e7681').attr('stroke-width', 3).attr('d', line);
+
+            // Highlight 2020-2026 drop
+            g.append('rect')
+                .attr('x', x(2020)).attr('y', y(48)).attr('width', x(2026) - x(2020)).attr('height', innerH - y(48))
+                .attr('fill', 'rgba(248, 81, 73, 0.15)');
+
+            // Annotation
+            g.append('text').attr('x', x(2023)).attr('y', y(44) - 10).attr('text-anchor', 'middle').attr('fill', '#f85149').attr('font-size', 12).attr('font-weight', 600)
+                .text('-15 GW since 2020');
+
+            // Axes
+            g.append('g').attr('transform', `translate(0,${innerH})`).call(d3.axisBottom(x).tickFormat(d3.format('d'))).selectAll('text').attr('fill', '#8b949e');
+            g.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(d => d + ' GW')).selectAll('text').attr('fill', '#8b949e');
+
+            // Title
+            svg.append('text').attr('x', width / 2).attr('y', 20).attr('text-anchor', 'middle').attr('fill', '#f0f6fc').attr('font-size', 14).attr('font-weight', 600)
+                .text('PJM Coal Capacity: Steady Decline Over 15 Years');
+        }
+
+        function renderDeratesChart() {
+            const svg = d3.select('#derates-chart');
+            svg.selectAll('*').remove();
+
+            const width = 800, height = 300;
+            const margin = { top: 40, right: 30, bottom: 50, left: 60 };
+            const innerW = width - margin.left - margin.right;
+            const innerH = height - margin.top - margin.bottom;
+
+            const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+            // Winter Storm Elliott visualization - capacity vs actual
+            const barData = [
+                { label: 'Expected\nCapacity', value: 200, color: '#3fb950' },
+                { label: 'Actual\nAvailable', value: 154, color: '#f85149' },
+            ];
+
+            const x = d3.scaleBand().domain(barData.map(d => d.label)).range([innerW * 0.15, innerW * 0.55]).padding(0.4);
+            const y = d3.scaleLinear().domain([0, 220]).range([innerH, 0]);
+
+            // Bars
+            g.selectAll('.derate-bar')
+                .data(barData)
+                .join('rect')
+                .attr('x', d => x(d.label))
+                .attr('y', d => y(d.value))
+                .attr('width', x.bandwidth())
+                .attr('height', d => innerH - y(d.value))
+                .attr('fill', d => d.color)
+                .attr('opacity', 0.8);
+
+            // Bar labels
+            g.selectAll('.bar-label')
+                .data(barData)
+                .join('text')
+                .attr('x', d => x(d.label) + x.bandwidth() / 2)
+                .attr('y', d => y(d.value) - 10)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#f0f6fc')
+                .attr('font-size', 16)
+                .attr('font-weight', 700)
+                .text(d => d.value + ' GW');
+
+            // Axis labels
+            g.selectAll('.x-label')
+                .data(barData)
+                .join('text')
+                .attr('x', d => x(d.label) + x.bandwidth() / 2)
+                .attr('y', innerH + 30)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#8b949e')
+                .attr('font-size', 12)
+                .each(function(d) {
+                    const lines = d.label.split('\n');
+                    const text = d3.select(this);
+                    text.text('');
+                    lines.forEach((line, i) => {
+                        text.append('tspan').attr('x', x(d.label) + x.bandwidth() / 2).attr('dy', i === 0 ? 0 : 14).text(line);
+                    });
+                });
+
+            // Gap annotation
+            const gapX = x('Actual\nAvailable') + x.bandwidth() + 30;
+            g.append('line').attr('x1', gapX).attr('x2', gapX).attr('y1', y(200)).attr('y2', y(154)).attr('stroke', '#db6d28').attr('stroke-width', 3);
+            g.append('line').attr('x1', gapX - 10).attr('x2', gapX + 10).attr('y1', y(200)).attr('y2', y(200)).attr('stroke', '#db6d28').attr('stroke-width', 2);
+            g.append('line').attr('x1', gapX - 10).attr('x2', gapX + 10).attr('y1', y(154)).attr('y2', y(154)).attr('stroke', '#db6d28').attr('stroke-width', 2);
+            g.append('text').attr('x', gapX + 20).attr('y', y(177)).attr('fill', '#db6d28').attr('font-size', 14).attr('font-weight', 600).text('46 GW gap');
+            g.append('text').attr('x', gapX + 20).attr('y', y(177) + 16).attr('fill', '#8b949e').attr('font-size', 11).text('(23% of fleet)');
+
+            // Event box (positioned to avoid overlap with gap annotation)
+            g.append('rect').attr('x', innerW * 0.68).attr('y', 20).attr('width', innerW * 0.30).attr('height', 80).attr('fill', 'rgba(219, 109, 40, 0.15)').attr('rx', 8);
+            g.append('text').attr('x', innerW * 0.83).attr('y', 45).attr('text-anchor', 'middle').attr('fill', '#db6d28').attr('font-size', 14).attr('font-weight', 700).text('Winter Storm Elliott');
+            g.append('text').attr('x', innerW * 0.83).attr('y', 62).attr('text-anchor', 'middle').attr('fill', '#8b949e').attr('font-size', 11).text('December 23-24, 2022');
+            g.append('text').attr('x', innerW * 0.83).attr('y', 80).attr('text-anchor', 'middle').attr('fill', '#f0f6fc').attr('font-size', 12).text('Coldest temps in 40 years');
+
+            // Title
+            svg.append('text').attr('x', width / 2).attr('y', 20).attr('text-anchor', 'middle').attr('fill', '#f0f6fc').attr('font-size', 14).attr('font-weight', 600)
+                .text('Winter Storm Elliott: Thermal Fleet Couldn\'t Deliver');
+        }
+
+        function renderDatacenterChart() {
+            const svg = d3.select('#datacenter-chart');
+            svg.selectAll('*').remove();
+
+            const width = 800, height = 300;
+            const margin = { top: 40, right: 30, bottom: 50, left: 60 };
+            const innerW = width - margin.left - margin.right;
+            const innerH = height - margin.top - margin.bottom;
+
+            // Load forecast data
+            const forecastData = [
+                { year: 2020, forecast2020: 145, actual: 145 },
+                { year: 2021, forecast2020: 145.5, actual: 146 },
+                { year: 2022, forecast2020: 146, actual: 148 },
+                { year: 2023, forecast2020: 146.5, actual: 150 },
+                { year: 2024, forecast2020: 147, actual: 152 },
+                { year: 2025, forecast2020: 147.5, actual: 154 },
+                { year: 2026, forecast2020: 148, actual: 156 },
+            ];
+
+            const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+            const x = d3.scaleLinear().domain([2020, 2026]).range([0, innerW]);
+            const y = d3.scaleLinear().domain([140, 160]).range([innerH, 0]);
+
+            // 2020 forecast line (dashed)
+            const forecastLine = d3.line().x(d => x(d.year)).y(d => y(d.forecast2020)).curve(d3.curveMonotoneX);
+            g.append('path').datum(forecastData).attr('fill', 'none').attr('stroke', '#8b949e').attr('stroke-width', 2).attr('stroke-dasharray', '6,4').attr('d', forecastLine);
+
+            // Actual line
+            const actualLine = d3.line().x(d => x(d.year)).y(d => y(d.actual)).curve(d3.curveMonotoneX);
+            g.append('path').datum(forecastData).attr('fill', 'none').attr('stroke', '#58a6ff').attr('stroke-width', 3).attr('d', actualLine);
+
+            // Fill gap area
+            const areaGen = d3.area().x(d => x(d.year)).y0(d => y(d.forecast2020)).y1(d => y(d.actual)).curve(d3.curveMonotoneX);
+            g.append('path').datum(forecastData).attr('fill', 'rgba(88, 166, 255, 0.2)').attr('d', areaGen);
+
+            // End dots
+            g.append('circle').attr('cx', x(2026)).attr('cy', y(148)).attr('r', 6).attr('fill', '#8b949e');
+            g.append('circle').attr('cx', x(2026)).attr('cy', y(156)).attr('r', 6).attr('fill', '#58a6ff');
+
+            // Gap annotation
+            g.append('line').attr('x1', x(2026) + 15).attr('x2', x(2026) + 15).attr('y1', y(148)).attr('y2', y(156)).attr('stroke', '#3fb950').attr('stroke-width', 2);
+            g.append('text').attr('x', x(2026) + 25).attr('y', y(152)).attr('fill', '#3fb950').attr('font-size', 14).attr('font-weight', 600).text('+7,927 MW');
+            g.append('text').attr('x', x(2026) + 25).attr('y', y(152) + 14).attr('fill', '#8b949e').attr('font-size', 11).text('above forecast');
+
+            // Axes
+            g.append('g').attr('transform', `translate(0,${innerH})`).call(d3.axisBottom(x).tickFormat(d3.format('d'))).selectAll('text').attr('fill', '#8b949e');
+            g.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(d => d + ' GW')).selectAll('text').attr('fill', '#8b949e');
+
+            // Legend
+            svg.append('text').attr('x', margin.left + 10).attr('y', 25).attr('fill', '#8b949e').attr('font-size', 12).text('- - 2020 Load Forecast');
+            svg.append('text').attr('x', margin.left + 150).attr('y', 25).attr('fill', '#58a6ff').attr('font-size', 12).text('— Actual/Current Forecast');
+
+            // Title
+            svg.append('text').attr('x', width / 2).attr('y', 12).attr('text-anchor', 'middle').attr('fill', '#f0f6fc').attr('font-size', 14).attr('font-weight', 600)
+                .text('PJM Load Growth: Actual vs. 2020 Forecast');
+        }
+
+        // ========== INITIALIZE ==========
+        document.addEventListener('DOMContentLoaded', () => {
+            renderHero();
+            renderDeepDiveCharts();
+            window.addEventListener('scroll', handleScroll);
+            handleScroll();
+        });
+
+        // Handle resize for VRR chart
+        window.addEventListener('resize', () => {
+            if (currentStep === 5) {
+                renderVRRCurve();
+            }
+        });
+    </script>
+</body>
+</html>
